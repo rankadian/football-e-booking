@@ -743,6 +743,17 @@ void main() {
         enablePersistence: false,
       );
       expect(controller.matches.length, 4);
+      expect(controller.venues.length, 3);
+      expect(controller.selectedVenueId, isNull);
+
+      await controller.selectVenue('jis');
+      expect(controller.selectedVenueId, 'jis');
+      expect(controller.match.stadiumId, 'jis');
+      expect(controller.venueFilteredMatches.length, 1);
+
+      await controller.selectVenue(null);
+      expect(controller.selectedVenueId, isNull);
+      expect(controller.venueFilteredMatches.length, 4);
 
       // Switch to Match #3 (JIS - Jakarta International Stadium)
       await controller.selectMatch(controller.matches[2]);
@@ -803,11 +814,66 @@ void main() {
         await tester.pumpAndSettle();
       }
 
-      // Filter venue to GBLA and enter GBLA match
-      final gblaFilter = find.byKey(const ValueKey('match_filter_GBLA'));
-      await tester.ensureVisible(gblaFilter);
+      // Verify stadium selector strip & modal follow Pagi (daylight) -> Malam (night) colors
+      BoxDecoration chipDecoration(String key) {
+        final ink = tester.widget<InkWell>(find.byKey(ValueKey(key)));
+        final anim = tester.widget<AnimatedContainer>(
+          find.descendant(
+            of: find.byWidget(ink),
+            matching: find.byType(AnimatedContainer),
+          ),
+        );
+        return anim.decoration! as BoxDecoration;
+      }
+
+      expect(
+        chipDecoration('venue_selector_gbk').color!.computeLuminance(),
+        greaterThan(0.7),
+      );
+
+      await tester.tap(find.byKey(const ValueKey('open_venue_picker_button')));
       await tester.pumpAndSettle();
-      await tester.tap(gblaFilter);
+      final daySheetDecoration =
+          tester
+                  .widget<Container>(
+                    find.byKey(const ValueKey('venue_picker_sheet_container')),
+                  )
+                  .decoration!
+              as BoxDecoration;
+      expect(daySheetDecoration.color!.computeLuminance(), greaterThan(0.7));
+      await tester.tap(find.byIcon(Icons.close_rounded));
+      await tester.pumpAndSettle();
+
+      // Switch to Malam (night) mode and verify both chip strip & venue modal adapt to dark
+      await tester.tap(find.byKey(const ValueKey('home_daylight_toggle')));
+      await tester.pumpAndSettle();
+      expect(
+        chipDecoration('venue_selector_gbk').color!.computeLuminance(),
+        lessThan(0.15),
+      );
+
+      await tester.tap(find.byKey(const ValueKey('open_venue_picker_button')));
+      await tester.pumpAndSettle();
+      final nightSheetDecoration =
+          tester
+                  .widget<Container>(
+                    find.byKey(const ValueKey('venue_picker_sheet_container')),
+                  )
+                  .decoration!
+              as BoxDecoration;
+      expect(nightSheetDecoration.color!.computeLuminance(), lessThan(0.15));
+      await tester.tap(find.byIcon(Icons.close_rounded));
+      await tester.pumpAndSettle();
+
+      // Switch back to Pagi (daylight) and select GBLA venue
+      await tester.tap(find.byKey(const ValueKey('home_daylight_toggle')));
+      await tester.pumpAndSettle();
+
+      // Select GBLA venue from the dedicated Venue Selector outside Upcoming matches
+      final gblaVenueChip = find.byKey(const ValueKey('venue_selector_gbla'));
+      await tester.ensureVisible(gblaVenueChip);
+      await tester.pumpAndSettle();
+      await tester.tap(gblaVenueChip);
       await tester.pumpAndSettle();
 
       expect(find.textContaining('Bandung'), findsAtLeastNWidgets(1));
@@ -822,6 +888,17 @@ void main() {
 
       expect(find.text('Persib vs Bali United'), findsOneWidget);
       expect(find.text('VIP GBLA'), findsAtLeastNWidgets(1));
+
+      // Verify in-stage Ganti Stadion modal can open and switch between venues
+      final switchVenueBtn = find.byKey(
+        const ValueKey('stage_switch_venue_button'),
+      );
+      await tester.ensureVisible(switchVenueBtn);
+      await tester.tap(switchVenueBtn);
+      await tester.pumpAndSettle();
+      expect(find.text('Pilih Stadion Pertandingan'), findsOneWidget);
+      await tester.tap(find.byIcon(Icons.close_rounded));
+      await tester.pumpAndSettle();
 
       // Trigger +4 crowd burst in Stage 1
       final burstBtn = find.byKey(const ValueKey('crowd_simulator_burst'));

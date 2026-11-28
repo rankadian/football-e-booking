@@ -66,6 +66,36 @@ class MockStadiumData {
 
   static MatchInfo get featuredMatch => matches.first;
 
+  static const List<StadiumVenueInfo> venues = [
+    StadiumVenueInfo(
+      id: 'gbk',
+      shortCode: 'GBK',
+      name: 'Stadion Utama Gelora Bung Karno',
+      city: 'Jakarta Selatan',
+      capacityLabel: '77.193 Kursi',
+      accentColor: Color(0xFF10B981),
+      minPriceIdr: 350000,
+    ),
+    StadiumVenueInfo(
+      id: 'jis',
+      shortCode: 'JIS',
+      name: 'Jakarta International Stadium',
+      city: 'Jakarta Utara',
+      capacityLabel: '82.000 Kursi',
+      accentColor: Color(0xFFEF4444),
+      minPriceIdr: 275000,
+    ),
+    StadiumVenueInfo(
+      id: 'gbla',
+      shortCode: 'GBLA',
+      name: 'Stadion Gelora Bandung Lautan Api',
+      city: 'Bandung',
+      capacityLabel: '38.000 Kursi',
+      accentColor: Color(0xFF2563EB),
+      minPriceIdr: 200000,
+    ),
+  ];
+
   static const List<StadiumStand> stands = [
     StadiumStand(
       id: 'stand-west',

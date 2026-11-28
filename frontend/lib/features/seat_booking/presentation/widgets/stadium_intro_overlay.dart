@@ -13,6 +13,10 @@ class StadiumIntroOverlay extends StatefulWidget {
   final bool isHomeDaylight;
   final List<MatchInfo> matches;
   final MatchInfo match;
+  final List<StadiumVenueInfo> venues;
+  final String? selectedVenueId;
+  final ValueChanged<String?>? onSelectVenue;
+  final VoidCallback? onOpenVenuePicker;
   final int minPriceIdr;
   final int myOrdersCount;
   final VoidCallback onSkip;
@@ -29,6 +33,10 @@ class StadiumIntroOverlay extends StatefulWidget {
     required this.isHomeDaylight,
     this.matches = const [],
     required this.match,
+    this.venues = const [],
+    this.selectedVenueId,
+    this.onSelectVenue,
+    this.onOpenVenuePicker,
     required this.minPriceIdr,
     this.myOrdersCount = 0,
     required this.onSkip,
@@ -43,13 +51,7 @@ class StadiumIntroOverlay extends StatefulWidget {
 }
 
 class _StadiumIntroOverlayState extends State<StadiumIntroOverlay> {
-  static const List<String> _filters = [
-    'Semua',
-    'Piala Dunia',
-    'Liga 1',
-    'JIS',
-    'GBLA',
-  ];
+  static const List<String> _filters = ['Semua', 'Piala Dunia', 'Liga 1'];
   String _selectedFilter = 'Semua';
 
   String _formatMinPrice(int amount) {
@@ -61,16 +63,16 @@ class _StadiumIntroOverlayState extends State<StadiumIntroOverlay> {
   }
 
   List<MatchInfo> _filteredMatches(List<MatchInfo> source) {
-    if (_selectedFilter == 'Semua') return source;
+    final venueFiltered = widget.selectedVenueId == null
+        ? source
+        : source.where((m) => m.stadiumId == widget.selectedVenueId).toList();
+    final base = venueFiltered.isEmpty ? source : venueFiltered;
+    if (_selectedFilter == 'Semua') return base;
     final needle = _selectedFilter.toLowerCase();
-    final filtered = source
-        .where(
-          (m) => '${m.competition} ${m.venueShortCode} ${m.stadiumName}'
-              .toLowerCase()
-              .contains(needle),
-        )
+    final filtered = base
+        .where((m) => m.competition.toLowerCase().contains(needle))
         .toList();
-    return filtered.isEmpty ? source : filtered;
+    return filtered.isEmpty ? base : filtered;
   }
 
   @override
@@ -83,6 +85,31 @@ class _StadiumIntroOverlayState extends State<StadiumIntroOverlay> {
     final Animation<double> anim =
         widget.introAnimation ??
         AlwaysStoppedAnimation<double>(widget.progress);
+
+    final Color pillBg = isHomeDaylight
+        ? Colors.white.withValues(alpha: 0.92)
+        : const Color(0xFF0F172A).withValues(alpha: 0.82);
+    final Color pillBorder = isHomeDaylight
+        ? const Color(0xFFCBD5E1)
+        : Colors.white.withValues(alpha: 0.18);
+    final Color pillText = isHomeDaylight
+        ? const Color(0xFF0F172A)
+        : Colors.white;
+    final Color pillMutedText = isHomeDaylight
+        ? const Color(0xFF475569)
+        : Colors.white70;
+    final Color venuePillIconColor = isHomeDaylight
+        ? Color.lerp(match.venueAccentColor, const Color(0xFF0F172A), 0.18)!
+        : match.venueAccentColor;
+    final List<BoxShadow>? pillShadow = isHomeDaylight
+        ? const [
+            BoxShadow(
+              color: Color(0x1A0F172A),
+              blurRadius: 10,
+              offset: Offset(0, 3),
+            ),
+          ]
+        : null;
 
     // Pre-build heavy static UI subtrees once so 60fps animation frames only update transforms/opacity.
     final Widget nightHeroChild = IgnorePointer(
@@ -150,129 +177,215 @@ class _StadiumIntroOverlayState extends State<StadiumIntroOverlay> {
 
     final Widget headerChild = SafeArea(
       bottom: false,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Flexible(
-              child: Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 8,
-                ),
-                decoration: BoxDecoration(
-                  color: const Color(0xFF0F172A).withValues(alpha: 0.72),
-                  borderRadius: BorderRadius.circular(999),
-                  border: Border.all(
-                    color: Colors.white.withValues(alpha: 0.16),
-                  ),
-                ),
-                child: Text(
-                  '${match.venueShortCode} • ${match.venueCity}',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w800,
-                    color: Colors.white,
-                  ),
-                ),
-              ),
-            ),
-            const SizedBox(width: 8),
-            Row(
-              mainAxisSize: MainAxisSize.min,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                if (widget.onOpenMyTickets != null) ...[
-                  InkWell(
-                    key: const ValueKey('home_my_tickets_button'),
-                    onTap: widget.onOpenMyTickets,
+                Flexible(
+                  child: InkWell(
+                    key: const ValueKey('open_venue_picker_button'),
+                    onTap: widget.onOpenVenuePicker,
                     borderRadius: BorderRadius.circular(999),
-                    child: Container(
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 200),
                       padding: const EdgeInsets.symmetric(
                         horizontal: 11,
                         vertical: 8,
                       ),
                       decoration: BoxDecoration(
-                        color: const Color(0xFF0F172A).withValues(alpha: 0.76),
+                        color: pillBg,
                         borderRadius: BorderRadius.circular(999),
                         border: Border.all(
-                          color: widget.myOrdersCount > 0
-                              ? AppTheme.primary.withValues(alpha: 0.65)
-                              : Colors.white.withValues(alpha: 0.18),
+                          color: match.venueAccentColor.withValues(
+                            alpha: isHomeDaylight ? 0.65 : 0.55,
+                          ),
                         ),
+                        boxShadow: pillShadow,
                       ),
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           Icon(
-                            Icons.confirmation_number_outlined,
-                            size: 14,
-                            color: widget.myOrdersCount > 0
-                                ? AppTheme.primary
-                                : Colors.white,
+                            Icons.stadium_outlined,
+                            size: 13.5,
+                            color: venuePillIconColor,
                           ),
                           const SizedBox(width: 5),
-                          const Text(
-                            'Tiket Saya',
-                            style: TextStyle(
-                              fontSize: 11.5,
-                              fontWeight: FontWeight.w800,
-                              color: Colors.white,
+                          Flexible(
+                            child: Text(
+                              '${match.venueShortCode} • ${match.venueCity}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w800,
+                                color: pillText,
+                              ),
                             ),
                           ),
-                          if (widget.myOrdersCount > 0) ...[
-                            const SizedBox(width: 5),
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 5.5,
-                                vertical: 1,
-                              ),
-                              decoration: BoxDecoration(
-                                color: AppTheme.primary,
-                                borderRadius: BorderRadius.circular(999),
-                              ),
-                              child: Text(
-                                '${widget.myOrdersCount}',
-                                style: const TextStyle(
-                                  fontSize: 9.5,
-                                  fontWeight: FontWeight.w900,
-                                  color: Colors.black,
-                                ),
-                              ),
+                          if (widget.onOpenVenuePicker != null) ...[
+                            const SizedBox(width: 2),
+                            Icon(
+                              Icons.keyboard_arrow_down_rounded,
+                              size: 15,
+                              color: pillMutedText,
                             ),
                           ],
                         ],
                       ),
                     ),
                   ),
-                  const SizedBox(width: 8),
-                ],
-                InkWell(
-                  key: const ValueKey('home_daylight_toggle'),
-                  onTap: widget.onToggleDayNight,
-                  borderRadius: BorderRadius.circular(999),
-                  child: Container(
-                    padding: const EdgeInsets.all(10),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF0F172A).withValues(alpha: 0.75),
-                      shape: BoxShape.circle,
-                      border: Border.all(
-                        color: Colors.white.withValues(alpha: 0.18),
+                ),
+                const SizedBox(width: 8),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (widget.onOpenMyTickets != null) ...[
+                      InkWell(
+                        key: const ValueKey('home_my_tickets_button'),
+                        onTap: widget.onOpenMyTickets,
+                        borderRadius: BorderRadius.circular(999),
+                        child: AnimatedContainer(
+                          duration: const Duration(milliseconds: 200),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 11,
+                            vertical: 8,
+                          ),
+                          decoration: BoxDecoration(
+                            color: pillBg,
+                            borderRadius: BorderRadius.circular(999),
+                            border: Border.all(
+                              color: widget.myOrdersCount > 0
+                                  ? AppTheme.primary.withValues(alpha: 0.65)
+                                  : pillBorder,
+                            ),
+                            boxShadow: pillShadow,
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.confirmation_number_outlined,
+                                size: 14,
+                                color: widget.myOrdersCount > 0
+                                    ? (isHomeDaylight
+                                          ? const Color(0xFF059669)
+                                          : AppTheme.primary)
+                                    : pillText,
+                              ),
+                              const SizedBox(width: 5),
+                              Text(
+                                'Tiket Saya',
+                                style: TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w800,
+                                  color: pillText,
+                                ),
+                              ),
+                              if (widget.myOrdersCount > 0) ...[
+                                const SizedBox(width: 5),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 5.5,
+                                    vertical: 1,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: AppTheme.primary,
+                                    borderRadius: BorderRadius.circular(999),
+                                  ),
+                                  child: Text(
+                                    '${widget.myOrdersCount}',
+                                    style: const TextStyle(
+                                      fontSize: 9.5,
+                                      fontWeight: FontWeight.w900,
+                                      color: Colors.black,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                    ],
+                    InkWell(
+                      key: const ValueKey('home_daylight_toggle'),
+                      onTap: widget.onToggleDayNight,
+                      borderRadius: BorderRadius.circular(999),
+                      child: AnimatedContainer(
+                        duration: const Duration(milliseconds: 200),
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          color: pillBg,
+                          shape: BoxShape.circle,
+                          border: Border.all(color: pillBorder),
+                          boxShadow: pillShadow,
+                        ),
+                        child: Icon(
+                          isHomeDaylight
+                              ? Icons.nightlight_round
+                              : Icons.wb_sunny,
+                          size: 16,
+                          color: isHomeDaylight
+                              ? const Color(0xFF1E293B)
+                              : AppTheme.vipGold,
+                        ),
                       ),
                     ),
-                    child: Icon(
-                      isHomeDaylight ? Icons.nightlight_round : Icons.wb_sunny,
-                      size: 16,
-                      color: isHomeDaylight ? Colors.white : AppTheme.vipGold,
-                    ),
-                  ),
+                  ],
                 ),
               ],
             ),
+          ),
+          if (widget.venues.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Row(
+                children: [
+                  _VenueSelectorChip(
+                    chipKey: const ValueKey('venue_selector_all'),
+                    label: 'Semua Stadion (${allMatches.length})',
+                    accentColor: AppTheme.accent,
+                    selected: widget.selectedVenueId == null,
+                    isDaylight: isHomeDaylight,
+                    onTap: () {
+                      setState(() => _selectedFilter = 'Semua');
+                      widget.onSelectVenue?.call(null);
+                    },
+                  ),
+                  ...widget.venues.map((venue) {
+                    final matchCount = allMatches
+                        .where((m) => m.stadiumId == venue.id)
+                        .length;
+                    return Padding(
+                      padding: const EdgeInsets.only(left: 6),
+                      child: _VenueSelectorChip(
+                        chipKey: ValueKey('venue_selector_${venue.id}'),
+                        label:
+                            '${venue.shortCode} • ${venue.city} ($matchCount)',
+                        accentColor: venue.accentColor,
+                        selected: widget.selectedVenueId == venue.id,
+                        isDaylight: isHomeDaylight,
+                        onTap: () {
+                          setState(() => _selectedFilter = 'Semua');
+                          widget.onSelectVenue?.call(venue.id);
+                        },
+                      ),
+                    );
+                  }),
+                ],
+              ),
+            ),
           ],
-        ),
+        ],
       ),
     );
 
@@ -420,7 +533,9 @@ class _StadiumIntroOverlayState extends State<StadiumIntroOverlay> {
                             const SizedBox(width: 6),
                             Expanded(
                               child: Text(
-                                '${item.venueShortCode} • ${item.competition}',
+                                widget.selectedVenueId == null
+                                    ? '${item.venueShortCode} • ${item.competition}'
+                                    : item.competition,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: const TextStyle(
@@ -848,6 +963,92 @@ class _CircleTeamPill extends StatelessWidget {
           fontSize: 10.5,
           fontWeight: FontWeight.w900,
         ).copyWith(color: color),
+      ),
+    );
+  }
+}
+
+class _VenueSelectorChip extends StatelessWidget {
+  final Key? chipKey;
+  final String label;
+  final Color accentColor;
+  final bool selected;
+  final bool isDaylight;
+  final VoidCallback onTap;
+
+  const _VenueSelectorChip({
+    this.chipKey,
+    required this.label,
+    required this.accentColor,
+    required this.selected,
+    required this.isDaylight,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final Color chipBg = selected
+        ? Color.alphaBlend(
+            accentColor.withValues(alpha: isDaylight ? 0.16 : 0.22),
+            isDaylight
+                ? Colors.white
+                : const Color(0xFF0F172A).withValues(alpha: 0.86),
+          )
+        : (isDaylight
+              ? Colors.white.withValues(alpha: 0.92)
+              : const Color(0xFF0F172A).withValues(alpha: 0.82));
+    final Color chipBorder = selected
+        ? accentColor
+        : (isDaylight
+              ? const Color(0xFFCBD5E1)
+              : Colors.white.withValues(alpha: 0.16));
+    final Color chipTextColor = isDaylight
+        ? (selected ? const Color(0xFF0F172A) : const Color(0xFF334155))
+        : (selected ? Colors.white : const Color(0xFFCBD5E1));
+
+    return InkWell(
+      key: chipKey,
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(999),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 160),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        decoration: BoxDecoration(
+          color: chipBg,
+          borderRadius: BorderRadius.circular(999),
+          border: Border.all(color: chipBorder, width: selected ? 1.4 : 1.0),
+          boxShadow: isDaylight
+              ? const [
+                  BoxShadow(
+                    color: Color(0x140F172A),
+                    blurRadius: 8,
+                    offset: Offset(0, 2),
+                  ),
+                ]
+              : null,
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 7,
+              height: 7,
+              decoration: BoxDecoration(
+                color: accentColor,
+                shape: BoxShape.circle,
+              ),
+            ),
+            const SizedBox(width: 6),
+            Text(
+              label,
+              style: TextStyle(
+                fontSize: 10.5,
+                fontWeight: FontWeight.w800,
+                color: chipTextColor,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

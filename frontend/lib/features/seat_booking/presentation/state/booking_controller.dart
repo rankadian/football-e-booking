@@ -25,6 +25,7 @@ class BookingController extends ChangeNotifier {
 
   List<MatchInfo> _matches = MockStadiumData.matches;
   MatchInfo _match = MockStadiumData.featuredMatch;
+  String? _selectedVenueId;
   List<StadiumStand> _stands = MockStadiumData.stands;
 
   final Map<String, Map<String, List<SeatEntity>>> _seatsByMatch = {};
@@ -180,6 +181,16 @@ class BookingController extends ChangeNotifier {
 
   List<MatchInfo> get matches => List.unmodifiable(_matches);
   MatchInfo get match => _match;
+  String? get selectedVenueId => _selectedVenueId;
+  List<StadiumVenueInfo> get venues => MockStadiumData.venues;
+  List<MatchInfo> get venueFilteredMatches {
+    if (_selectedVenueId == null) return List.unmodifiable(_matches);
+    final list = _matches
+        .where((m) => m.stadiumId == _selectedVenueId)
+        .toList();
+    return list.isEmpty ? List.unmodifiable(_matches) : list;
+  }
+
   List<StadiumStand> get stands => List.unmodifiable(_stands);
   List<OrderTicketEntity> get myOrders => List.unmodifiable(_myOrders);
   int get myOrdersCount => _myOrders.length;
@@ -461,6 +472,25 @@ class BookingController extends ChangeNotifier {
       standB: secondaryStand,
       seatB: secondarySeat,
     );
+  }
+
+  Future<void> selectVenue(String? stadiumId) async {
+    if (_disposed) return;
+    _selectedVenueId = stadiumId;
+    if (stadiumId != null) {
+      MatchInfo? venueMatch;
+      for (final m in _matches) {
+        if (m.stadiumId == stadiumId) {
+          venueMatch = m;
+          break;
+        }
+      }
+      if (venueMatch != null) {
+        await selectMatch(venueMatch);
+        return;
+      }
+    }
+    notifyListeners();
   }
 
   Future<void> selectMatch(MatchInfo targetMatch) async {

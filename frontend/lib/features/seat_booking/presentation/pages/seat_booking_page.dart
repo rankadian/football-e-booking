@@ -245,6 +245,39 @@ class _SeatBookingPageState extends State<SeatBookingPage>
     _showNotice('Kode ${order.bookingCode} disalin ke clipboard');
   }
 
+  void _openVenuePickerSheet() {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => _StadiumVenuePickerSheet(
+        venues: _controller.venues,
+        matches: _controller.matches,
+        selectedVenueId:
+            _controller.selectedVenueId ?? _controller.match.stadiumId,
+        isDaylight: _homeDaylight,
+        formatIdr: _formatIdr,
+        onSelectVenue: (venueId) async {
+          Navigator.of(ctx).pop();
+          await _controller.selectVenue(venueId);
+          if (mounted) {
+            final v = _controller.match;
+            _showNotice(
+              'Stadion beralih ke ${v.venueShortCode} (${v.venueCity}).',
+            );
+          }
+        },
+        onSelectAllVenues: _phase != _ExperiencePhase.booking
+            ? () {
+                Navigator.of(ctx).pop();
+                _controller.selectVenue(null);
+              }
+            : null,
+        onClose: () => Navigator.of(ctx).pop(),
+      ),
+    );
+  }
+
   void _openGateWayfinder(OrderTicketEntity order) {
     final targetStand = _controller.standById(order.seats.first.standId);
     showModalBottomSheet<void>(
@@ -603,6 +636,10 @@ class _SeatBookingPageState extends State<SeatBookingPage>
             isHomeDaylight: _homeDaylight,
             matches: _controller.matches,
             match: _controller.match,
+            venues: _controller.venues,
+            selectedVenueId: _controller.selectedVenueId,
+            onSelectVenue: (venueId) => _controller.selectVenue(venueId),
+            onOpenVenuePicker: _openVenuePickerSheet,
             minPriceIdr: minPrice,
             myOrdersCount: _controller.myOrdersCount,
             onSkip: _skipIntroToHome,
@@ -627,6 +664,83 @@ class _SeatBookingPageState extends State<SeatBookingPage>
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          Container(
+            margin: const EdgeInsets.only(bottom: 10),
+            padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
+            decoration: BoxDecoration(
+              color: AppTheme.surface,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(
+                color: _controller.match.venueAccentColor.withValues(
+                  alpha: 0.35,
+                ),
+              ),
+            ),
+            child: Row(
+              children: [
+                Icon(
+                  Icons.stadium_outlined,
+                  size: 16,
+                  color: _controller.match.venueAccentColor,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        _controller.match.stadiumName,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w800,
+                          color: Colors.white,
+                        ),
+                      ),
+                      Text(
+                        '${_controller.match.venueCity} • ${_controller.match.countdownLabel}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 10,
+                          color: AppTheme.textSecondary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                OutlinedButton(
+                  key: const ValueKey('stage_switch_venue_button'),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: AppTheme.accent,
+                    side: BorderSide(
+                      color: AppTheme.accent.withValues(alpha: 0.45),
+                    ),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 9,
+                      vertical: 6,
+                    ),
+                    minimumSize: Size.zero,
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                  ),
+                  onPressed: _openVenuePickerSheet,
+                  child: const Text(
+                    'Ganti Stadion',
+                    style: TextStyle(
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+
           // Dramatic Interactive 3D Stadium Bowl (roof lifts open to reveal pitch!)
           RepaintBoundary(
             child: AnimatedBuilder(
@@ -642,6 +756,11 @@ class _SeatBookingPageState extends State<SeatBookingPage>
                   onStandSelected: _controller.selectStand,
                   showCityMap: true,
                   initialDaylightMap: _homeDaylight,
+                  onDaylightChanged: (isDaylight) {
+                    if (mounted && _homeDaylight != isDaylight) {
+                      setState(() => _homeDaylight = isDaylight);
+                    }
+                  },
                   roofOpacity: roofAlpha,
                   ledRingIntensity: _homeDaylight ? 0.0 : 0.85,
                 );
@@ -4423,6 +4542,273 @@ class _CrowdSimulatorCard extends StatelessWidget {
                 ),
               ),
             ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _StadiumVenuePickerSheet extends StatelessWidget {
+  final List<StadiumVenueInfo> venues;
+  final List<MatchInfo> matches;
+  final String? selectedVenueId;
+  final bool isDaylight;
+  final String Function(int amount) formatIdr;
+  final ValueChanged<String> onSelectVenue;
+  final VoidCallback? onSelectAllVenues;
+  final VoidCallback onClose;
+
+  const _StadiumVenuePickerSheet({
+    required this.venues,
+    required this.matches,
+    required this.selectedVenueId,
+    required this.isDaylight,
+    required this.formatIdr,
+    required this.onSelectVenue,
+    this.onSelectAllVenues,
+    required this.onClose,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final Color sheetBg = isDaylight
+        ? Colors.white.withValues(alpha: 0.96)
+        : AppTheme.surface;
+    final Color sheetBorder = isDaylight
+        ? const Color(0xFFCBD5E1)
+        : Colors.white.withValues(alpha: 0.14);
+    final Color handleColor = isDaylight
+        ? const Color(0xFFCBD5E1)
+        : Colors.white24;
+    final Color titleColor = isDaylight
+        ? const Color(0xFF0F172A)
+        : Colors.white;
+    final Color headerAccent = isDaylight
+        ? const Color(0xFF1D4ED8)
+        : AppTheme.accent;
+    final Color secondaryText = isDaylight
+        ? const Color(0xFF475569)
+        : AppTheme.textSecondary;
+    final Color dividerColor = isDaylight
+        ? const Color(0xFFE2E8F0)
+        : Colors.white12;
+
+    return Container(
+      key: const ValueKey('venue_picker_sheet_container'),
+      margin: const EdgeInsets.fromLTRB(12, 24, 12, 16),
+      constraints: BoxConstraints(
+        maxHeight: MediaQuery.sizeOf(context).height * 0.80,
+      ),
+      decoration: BoxDecoration(
+        color: sheetBg,
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(color: sheetBorder),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: isDaylight ? 0.18 : 0.45),
+            blurRadius: 24,
+            offset: const Offset(0, 8),
+          ),
+        ],
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 10, 10),
+            child: Column(
+              children: [
+                Container(
+                  width: 40,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: handleColor,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Icon(Icons.stadium_outlined, color: headerAccent, size: 19),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'Pilih Stadion Pertandingan',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 15.5,
+                          fontWeight: FontWeight.w800,
+                          color: titleColor,
+                        ),
+                      ),
+                    ),
+                    if (onSelectAllVenues != null)
+                      TextButton(
+                        key: const ValueKey('venue_picker_show_all_button'),
+                        onPressed: onSelectAllVenues,
+                        child: Text(
+                          'Semua',
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w700,
+                            color: headerAccent,
+                          ),
+                        ),
+                      ),
+                    IconButton(
+                      style: IconButton.styleFrom(
+                        minimumSize: const Size(30, 30),
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      ),
+                      onPressed: onClose,
+                      icon: Icon(
+                        Icons.close_rounded,
+                        color: secondaryText,
+                        size: 20,
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          Divider(height: 1, color: dividerColor),
+          Flexible(
+            child: ListView.separated(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 18),
+              shrinkWrap: true,
+              itemCount: venues.length,
+              separatorBuilder: (_, __) => const SizedBox(height: 10),
+              itemBuilder: (context, index) {
+                final venue = venues[index];
+                final isSelected = selectedVenueId == venue.id;
+                final venueMatches = matches
+                    .where((m) => m.stadiumId == venue.id)
+                    .toList();
+                final Color cardBg = isSelected
+                    ? Color.alphaBlend(
+                        venue.accentColor.withValues(
+                          alpha: isDaylight ? 0.10 : 0.12,
+                        ),
+                        isDaylight ? Colors.white : AppTheme.surface,
+                      )
+                    : (isDaylight
+                          ? const Color(0xFFF1F5F9)
+                          : AppTheme.background);
+                final Color cardBorder = isSelected
+                    ? venue.accentColor
+                    : (isDaylight
+                          ? const Color(0xFFE2E8F0)
+                          : Colors.white.withValues(alpha: 0.12));
+                final Color venueStatColor = isDaylight
+                    ? Color.lerp(
+                        venue.accentColor,
+                        const Color(0xFF0F172A),
+                        0.24,
+                      )!
+                    : venue.accentColor;
+
+                return InkWell(
+                  key: ValueKey('venue_picker_card_${venue.id}'),
+                  onTap: () => onSelectVenue(venue.id),
+                  borderRadius: BorderRadius.circular(16),
+                  child: Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: cardBg,
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(
+                        color: cardBorder,
+                        width: isSelected ? 1.5 : 1.0,
+                      ),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 4,
+                              ),
+                              decoration: BoxDecoration(
+                                color: venue.accentColor,
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              child: Text(
+                                venue.shortCode,
+                                style: const TextStyle(
+                                  fontSize: 10.5,
+                                  fontWeight: FontWeight.w900,
+                                  color: Colors.black,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    venue.name,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w800,
+                                      color: titleColor,
+                                    ),
+                                  ),
+                                  Text(
+                                    '${venue.city} • ${venue.capacityLabel}',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: 10.5,
+                                      color: secondaryText,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            Icon(
+                              isSelected
+                                  ? Icons.check_circle_rounded
+                                  : Icons.arrow_forward_ios_rounded,
+                              size: isSelected ? 18 : 13,
+                              color: isSelected
+                                  ? venue.accentColor
+                                  : secondaryText,
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                '${venueMatches.length} Laga aktif • Mulai ${formatIdr(venue.minPriceIdr)}',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w700,
+                                  color: venueStatColor,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              },
+            ),
           ),
         ],
       ),

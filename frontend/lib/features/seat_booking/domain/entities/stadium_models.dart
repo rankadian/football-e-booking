@@ -153,6 +153,26 @@ class MatchInfo {
   }
 }
 
+class StadiumVenueInfo {
+  final String id;
+  final String shortCode;
+  final String name;
+  final String city;
+  final String capacityLabel;
+  final Color accentColor;
+  final int minPriceIdr;
+
+  const StadiumVenueInfo({
+    required this.id,
+    required this.shortCode,
+    required this.name,
+    required this.city,
+    required this.capacityLabel,
+    required this.accentColor,
+    required this.minPriceIdr,
+  });
+}
+
 class CrowdSimulatorStatus {
   final bool running;
   final String matchId;

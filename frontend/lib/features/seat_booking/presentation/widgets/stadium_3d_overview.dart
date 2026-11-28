@@ -1248,6 +1248,7 @@ class Stadium3DOverview extends StatefulWidget {
   final double? controlledZoom;
   final double verticalCenterFraction;
   final bool initialDaylightMap;
+  final ValueChanged<bool>? onDaylightChanged;
 
   const Stadium3DOverview({
     super.key,
@@ -1270,6 +1271,7 @@ class Stadium3DOverview extends StatefulWidget {
     this.controlledZoom,
     this.verticalCenterFraction = 0.54,
     this.initialDaylightMap = false,
+    this.onDaylightChanged,
   });
 
   @override
@@ -1618,8 +1620,10 @@ class _Stadium3DOverviewState extends State<Stadium3DOverview>
                             ? 'Mode Malam LED'
                             : 'Mode Peta Siang',
                         child: InkWell(
-                          onTap: () =>
-                              setState(() => _isDaylightMap = !_isDaylightMap),
+                          onTap: () {
+                            setState(() => _isDaylightMap = !_isDaylightMap);
+                            widget.onDaylightChanged?.call(_isDaylightMap);
+                          },
                           borderRadius: BorderRadius.circular(999),
                           child: Container(
                             padding: const EdgeInsets.symmetric(
