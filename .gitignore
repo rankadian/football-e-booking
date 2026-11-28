@@ -1,0 +1,14 @@
+# Environment & IDE
+.DS_Store
+.env
+.env.local
+
+# Node.js Backend
+backend/node_modules/
+backend/dist/
+
+# Flutter Frontend
+frontend/.dart_tool/
+frontend/build/
+frontend/.flutter-plugins-dependencies
+frontend/coverage/
