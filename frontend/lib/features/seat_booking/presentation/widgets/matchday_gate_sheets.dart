@@ -29,7 +29,10 @@ class _GateWayfinderSheetState extends State<GateWayfinderSheet> {
   @override
   Widget build(BuildContext context) {
     final stand = widget.targetStand;
-    final guide = GateGuideInfo.forStand(stand);
+    final guide = GateGuideInfo.forStand(
+      stand,
+      stadiumId: widget.order.match.stadiumId,
+    );
     final seatList = widget.order.seats.map((s) => s.displayCode).join(', ');
 
     return Container(

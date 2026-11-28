@@ -241,7 +241,7 @@ void main() {
 
       // Aerial Home Screen with "Upcoming matches" sheet + competition filter
       expect(find.text('Upcoming matches'), findsOneWidget);
-      expect(find.text('3 Laga'), findsOneWidget);
+      expect(find.text('4 Laga'), findsOneWidget);
 
       await tester.tap(find.byKey(const ValueKey('match_filter_Liga 1')));
       await tester.pumpAndSettle();
@@ -732,6 +732,193 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('REFUND'), findsOneWidget);
       expect(find.text('Sudah Refund'), findsOneWidget);
+    },
+  );
+
+  test(
+    'BookingController Opsi 6: Multi-Stadion GBK/JIS/GBLA, Crowd Simulator & Countdown',
+    () async {
+      final controller = BookingController(
+        autoConnect: false,
+        enablePersistence: false,
+      );
+      expect(controller.matches.length, 4);
+
+      // Switch to Match #3 (JIS - Jakarta International Stadium)
+      await controller.selectMatch(controller.matches[2]);
+      expect(controller.match.stadiumId, 'jis');
+      expect(controller.match.venueShortCode, 'JIS');
+      expect(controller.match.venueCity, 'Jakarta Utara');
+      expect(controller.stands.first.gateLabel, 'Ramp Barat');
+      expect(controller.stands.first.priceIdr, 950000);
+      expect(controller.match.countdownLabel, isNotEmpty);
+      expect(
+        GateGuideInfo.forStand(
+          controller.stands.first,
+          stadiumId: 'jis',
+        ).gateTitle,
+        contains('Ramp Barat'),
+      );
+
+      // Switch to Match #4 (GBLA - Gelora Bandung Lautan Api)
+      await controller.selectMatch(controller.matches[3]);
+      expect(controller.match.stadiumId, 'gbla');
+      expect(controller.match.venueShortCode, 'GBLA');
+      expect(controller.match.venueCity, 'Bandung');
+      expect(controller.stands.first.gateLabel, 'Biru 1');
+      expect(controller.stands.first.priceIdr, 650000);
+
+      // Start & test Crowd Simulator + burst lock + clean stop release
+      await controller.startCrowdSimulator();
+      expect(controller.isCrowdSimulatorRunning, isTrue);
+      expect(controller.simulatedEventsCount, greaterThanOrEqualTo(1));
+      expect(controller.lastSimulatorActivity, isNotNull);
+
+      final burstCount = await controller.triggerCrowdBurst(count: 4);
+      expect(burstCount, 4);
+
+      await controller.stopCrowdSimulator();
+      expect(controller.isCrowdSimulatorRunning, isFalse);
+
+      controller.dispose();
+    },
+  );
+
+  testWidgets(
+    'Opsi 6 UI on phone viewport: Multi-Stadion GBLA, Crowd Simulator & Printable Pass',
+    (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(360, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await tester.pumpWidget(
+        const StadiumSeat3DApp(enablePersistence: false, autoConnect: false),
+      );
+      await tester.pump(const Duration(milliseconds: 250));
+
+      final skipBtn = find.byKey(const ValueKey('intro_skip_button'));
+      if (skipBtn.evaluate().isNotEmpty) {
+        await tester.tap(skipBtn);
+        await tester.pumpAndSettle();
+      }
+
+      // Filter venue to GBLA and enter GBLA match
+      final gblaFilter = find.byKey(const ValueKey('match_filter_GBLA'));
+      await tester.ensureVisible(gblaFilter);
+      await tester.pumpAndSettle();
+      await tester.tap(gblaFilter);
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('Bandung'), findsAtLeastNWidgets(1));
+      expect(find.text('Bali United'), findsOneWidget);
+
+      final chooseGblaBtn = find.byKey(
+        const ValueKey('choose_seats_match-gbla-004'),
+      );
+      await tester.ensureVisible(chooseGblaBtn);
+      await tester.tap(chooseGblaBtn);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Persib vs Bali United'), findsOneWidget);
+      expect(find.text('VIP GBLA'), findsAtLeastNWidgets(1));
+
+      // Trigger +4 crowd burst in Stage 1
+      final burstBtn = find.byKey(const ValueKey('crowd_simulator_burst'));
+      await tester.ensureVisible(burstBtn);
+      await tester.pumpAndSettle();
+      await tester.tap(burstBtn);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Simulasi 4 kursi dikunci'), findsOneWidget);
+
+      // Let SnackBar dismiss so it does not obscure Stage 2 bottom controls
+      await tester.pump(const Duration(seconds: 3));
+      await tester.pumpAndSettle();
+
+      // Drill down into Stage 2 (GBLA seats) & toggle Demo Crowd live
+      final enterSeatsBtn = find.text('Pilih Nomor Kursi di VIP GBLA');
+      await tester.ensureVisible(enterSeatsBtn);
+      await tester.pumpAndSettle();
+      await tester.tap(enterSeatsBtn);
+      await tester.pumpAndSettle();
+
+      final simToggleBtn = find.byKey(const ValueKey('crowd_simulator_toggle'));
+      await tester.ensureVisible(simToggleBtn);
+      await tester.pumpAndSettle();
+      await tester.tap(simToggleBtn);
+      await tester.pump();
+      expect(find.textContaining('LIVE •'), findsOneWidget);
+
+      // Stop live simulator cleanly before checkout
+      await tester.tap(simToggleBtn);
+      await tester.pumpAndSettle();
+
+      // Pick accessible seat & complete checkout for Printable Pass check
+      final accessiblePreset = find.byKey(
+        const ValueKey('smart_preset_accessible'),
+      );
+      await tester.ensureVisible(accessiblePreset);
+      await tester.pumpAndSettle();
+      await tester.tap(accessiblePreset);
+      await tester.pumpAndSettle();
+
+      final selectRecBtn = find.byKey(
+        const ValueKey('select_recommended_seat_button'),
+      );
+      await tester.ensureVisible(selectRecBtn);
+      await tester.pumpAndSettle();
+      await tester.tap(selectRecBtn);
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Pesan Tiket'));
+      await tester.pumpAndSettle();
+
+      final autofillBtn = find.byKey(const ValueKey('autofill_buyer_button'));
+      await tester.ensureVisible(autofillBtn);
+      await tester.tap(autofillBtn);
+      await tester.pumpAndSettle();
+
+      final confirmPayBtn = find.byKey(
+        const ValueKey('confirm_payment_button'),
+      );
+      await tester.ensureVisible(confirmPayBtn);
+      await tester.tap(confirmPayBtn);
+      await tester.pumpAndSettle();
+
+      final simConfirmBtn = find.byKey(
+        const ValueKey('simulate_confirm_payment_button'),
+      );
+      await tester.ensureVisible(simConfirmBtn);
+      await tester.tap(simConfirmBtn);
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('Bandung • Kickoff'), findsOneWidget);
+
+      final printPassBtn = find.byKey(
+        const ValueKey('open_printable_pass_button'),
+      );
+      await tester.ensureVisible(printPassBtn);
+      await tester.pumpAndSettle();
+      await tester.tap(printPassBtn);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Boarding Pass Siap Cetak'), findsOneWidget);
+      expect(find.text('Gate Biru 1 • GBLA-V1'), findsOneWidget);
+      expect(find.text('STATUS: LUNAS'), findsOneWidget);
+
+      final copyPrintBtn = find.byKey(
+        const ValueKey('copy_printable_pass_button'),
+      );
+      await tester.ensureVisible(copyPrintBtn);
+      await tester.pumpAndSettle();
+      await tester.tap(copyPrintBtn);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Format cetak GBLA-'), findsOneWidget);
+
+      await tester.tap(
+        find.byKey(const ValueKey('close_printable_pass_button')),
+      );
+      await tester.pumpAndSettle();
     },
   );
 }

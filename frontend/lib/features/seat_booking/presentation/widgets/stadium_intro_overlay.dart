@@ -43,7 +43,13 @@ class StadiumIntroOverlay extends StatefulWidget {
 }
 
 class _StadiumIntroOverlayState extends State<StadiumIntroOverlay> {
-  static const List<String> _filters = ['Semua', 'Piala Dunia', 'Liga 1'];
+  static const List<String> _filters = [
+    'Semua',
+    'Piala Dunia',
+    'Liga 1',
+    'JIS',
+    'GBLA',
+  ];
   String _selectedFilter = 'Semua';
 
   String _formatMinPrice(int amount) {
@@ -58,7 +64,11 @@ class _StadiumIntroOverlayState extends State<StadiumIntroOverlay> {
     if (_selectedFilter == 'Semua') return source;
     final needle = _selectedFilter.toLowerCase();
     final filtered = source
-        .where((m) => m.competition.toLowerCase().contains(needle))
+        .where(
+          (m) => '${m.competition} ${m.venueShortCode} ${m.stadiumName}'
+              .toLowerCase()
+              .contains(needle),
+        )
         .toList();
     return filtered.isEmpty ? source : filtered;
   }
@@ -158,11 +168,11 @@ class _StadiumIntroOverlayState extends State<StadiumIntroOverlay> {
                     color: Colors.white.withValues(alpha: 0.16),
                   ),
                 ),
-                child: const Text(
-                  'Stadion Utama GBK',
+                child: Text(
+                  '${match.venueShortCode} • ${match.venueCity}',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
+                  style: const TextStyle(
                     fontSize: 12.5,
                     fontWeight: FontWeight.w800,
                     color: Colors.white,
@@ -410,7 +420,7 @@ class _StadiumIntroOverlayState extends State<StadiumIntroOverlay> {
                             const SizedBox(width: 6),
                             Expanded(
                               child: Text(
-                                item.competition,
+                                '${item.venueShortCode} • ${item.competition}',
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: const TextStyle(
@@ -455,7 +465,35 @@ class _StadiumIntroOverlayState extends State<StadiumIntroOverlay> {
                             ),
                           ],
                         ),
-                        const SizedBox(height: 10),
+                        const SizedBox(height: 4),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                '${item.stadiumName} (${item.venueCity})',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w600,
+                                  color: Color(0xFF64748B),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            Text(
+                              item.countdownLabel,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 10,
+                                fontWeight: FontWeight.w800,
+                                color: Color(0xFF059669),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
                         Row(
                           children: [
                             Expanded(
@@ -620,7 +658,7 @@ class _StadiumIntroOverlayState extends State<StadiumIntroOverlay> {
             const SizedBox(height: 7),
             const Center(
               child: Text(
-                'Stadion Utama GBK • 3D Interactive Map',
+                'Multi-Stadion Indonesia • 3D Interactive Map',
                 style: TextStyle(fontSize: 10, color: Color(0xFF64748B)),
               ),
             ),

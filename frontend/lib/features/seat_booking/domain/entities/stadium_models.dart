@@ -100,7 +100,8 @@ class MatchInfo {
   Color get venueAccentColor =>
       StadiumStand.parseHexColor(venueAccentHex, const Color(0xFF10B981));
 
-  String get countdownLabel => MatchCountdownHelper.formatRemaining(kickoffAtMs);
+  String get countdownLabel =>
+      MatchCountdownHelper.formatRemaining(kickoffAtMs);
 
   Map<String, dynamic> toJson() => {
     'id': id,
@@ -692,7 +693,111 @@ class GateGuideInfo {
     required this.facilities,
   });
 
-  static GateGuideInfo forStand(StadiumStand stand) {
+  static GateGuideInfo forStand(
+    StadiumStand stand, {
+    String stadiumId = 'gbk',
+  }) {
+    if (stadiumId == 'jis') {
+      return switch (stand.side) {
+        StandSide.west => GateGuideInfo(
+          gateTitle: 'Gate ${stand.gateLabel} • Concourse VIP JIS',
+          accessRoute:
+              'Masuk dari Plaza Barat Jl. Danau Sunter → Skybridge Barat',
+          transitHint: 'KRL Stasiun Ancol / Halte TransJakarta JIS',
+          walkingEstimate: '4 menit via jalur ramp barat JIS',
+          facilities: const [
+            'Lift Difabel',
+            'Skyview Lounge',
+            'Mushola VIP',
+            'F&B Booth',
+          ],
+        ),
+        StandSide.east => GateGuideInfo(
+          gateTitle: 'Gate ${stand.gateLabel} • Zona Timur Danau Cincin',
+          accessRoute: 'Masuk dari Sisi Timur Papanggo → Tangga Sektor E',
+          transitHint: 'Shuttle Parkir Timur / Halte TransJakarta Papanggo',
+          walkingEstimate: '5 menit jalan kaki menuju Concourse Timur',
+          facilities: const ['Merchandise JIS', 'Mushola', 'Toilet', 'Pos P3K'],
+        ),
+        StandSide.north => GateGuideInfo(
+          gateTitle: 'Gate ${stand.gateLabel} • Gerbang Utara The Jak',
+          accessRoute: 'Masuk lewat Boulevard Utara → Ramp Curva Nord',
+          transitHint: 'Drop-off Utara / Area Parkir Motor Ancol',
+          walkingEstimate: '4 menit menuju tribun belakang gawang utara',
+          facilities: const [
+            'Water Station',
+            'Zone Suporter',
+            'Mushola',
+            'Pos Keamanan',
+          ],
+        ),
+        StandSide.south => GateGuideInfo(
+          gateTitle: 'Gate ${stand.gateLabel} • Plaza Selatan JIS',
+          accessRoute: 'Masuk dari Ring Road Selatan JIS → Sektor Selatan',
+          transitHint: 'TransJakarta Koridor 14 / Stasiun Kemayoran',
+          walkingEstimate: '5 menit jalan kaki menuju gate selatan',
+          facilities: const [
+            'Ramah Keluarga',
+            'Booth F&B',
+            'Mushola',
+            'Klinik Medis',
+          ],
+        ),
+      };
+    }
+    if (stadiumId == 'gbla') {
+      return switch (stand.side) {
+        StandSide.west => GateGuideInfo(
+          gateTitle: 'Gate ${stand.gateLabel} • Gerbang VVIP Gedebage',
+          accessRoute: 'Masuk dari Akses Tol KM 149 Gedebage → Plaza Barat',
+          transitHint: 'Stasiun Tegalluar / KA Lokal Cimekar',
+          walkingEstimate: '5 menit menuju lobi utama VIP GBLA',
+          facilities: const [
+            'Lift Difabel',
+            'VIP Gedebage Lounge',
+            'Mushola',
+            'F&B Booth',
+          ],
+        ),
+        StandSide.east => GateGuideInfo(
+          gateTitle: 'Gate ${stand.gateLabel} • Pintu Timur Bobotoh',
+          accessRoute: 'Masuk dari Jl. Soekarno Hatta → Ring Road Timur GBLA',
+          transitHint: 'Parkir Timur GBLA / Stasiun Cimekar',
+          walkingEstimate: '6 menit menuju Tribun Timur',
+          facilities: const [
+            'Booth Merchandise',
+            'Mushola',
+            'Toilet',
+            'Pos Medis',
+          ],
+        ),
+        StandSide.north => GateGuideInfo(
+          gateTitle: 'Gate ${stand.gateLabel} • Pintu Utara Curva Nord',
+          accessRoute: 'Masuk dari Gerbang Utara GBLA → Koridor Suporter',
+          transitHint: 'Area Parkir Utara Gedebage',
+          walkingEstimate: '4 menit jalan kaki ke Sektor Utara',
+          facilities: const [
+            'Zone Suporter',
+            'Water Station',
+            'Mushola',
+            'Pos P3K',
+          ],
+        ),
+        StandSide.south => GateGuideInfo(
+          gateTitle: 'Gate ${stand.gateLabel} • Gerbang Selatan Keluarga',
+          accessRoute: 'Masuk dari Boulevard Selatan → Sektor Keluarga S',
+          transitHint: 'Stasiun Cimekar / Drop-off Selatan',
+          walkingEstimate: '5 menit jalan kaki menuju Tribun Selatan',
+          facilities: const [
+            'Ramah Keluarga',
+            'Stroller Drop',
+            'Booth F&B',
+            'Mushola',
+          ],
+        ),
+      };
+    }
+
     return switch (stand.side) {
       StandSide.west => const GateGuideInfo(
         gateTitle: 'Gate A • Plaza Tenggara VIP Barat',

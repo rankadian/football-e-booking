@@ -7,6 +7,7 @@ import '../state/booking_controller.dart';
 import '../widgets/matchday_gate_sheets.dart';
 import '../widgets/pending_payment_sheet.dart';
 import '../widgets/pov_comparison_sheet.dart';
+import '../widgets/printable_pass_sheet.dart';
 import '../widgets/qr_matrix_widget.dart';
 import '../widgets/seat_matrix_grid.dart';
 import '../widgets/seat_pov_3d_viewer.dart';
@@ -274,6 +275,23 @@ class _SeatBookingPageState extends State<SeatBookingPage>
     );
   }
 
+  void _openPrintablePass(OrderTicketEntity order) {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => PrintablePassSheet(
+        order: order,
+        standLookup: _controller.standById,
+        formatIdr: _formatIdr,
+        onCopied: () => _showNotice(
+          'Format cetak ${order.bookingCode} disalin ke clipboard.',
+        ),
+        onClose: () => Navigator.of(ctx).pop(),
+      ),
+    );
+  }
+
   Future<void> _confirmAndRefundOrder(
     BuildContext sheetContext,
     OrderTicketEntity order,
@@ -385,6 +403,10 @@ class _SeatBookingPageState extends State<SeatBookingPage>
                       ? liveOrder.qrPayload
                       : liveOrder.bookingCode,
                 );
+              },
+              onOpenPrintablePass: () {
+                Navigator.of(ctx).pop();
+                _openPrintablePass(liveOrder);
               },
               onRequestRefund: liveOrder.isPaid && !liveOrder.isCheckedIn
                   ? () => _confirmAndRefundOrder(ctx, liveOrder)
@@ -599,229 +621,262 @@ class _SeatBookingPageState extends State<SeatBookingPage>
   }
 
   Widget _buildOverviewStage(StadiumStand stand, SeatEntity? focusedSeat) {
-    return ListView(
+    return SingleChildScrollView(
       key: const ValueKey('stage-overview'),
       padding: const EdgeInsets.fromLTRB(16, 2, 16, 28),
-      children: [
-        // Dramatic Interactive 3D Stadium Bowl (roof lifts open to reveal pitch!)
-        RepaintBoundary(
-          child: AnimatedBuilder(
-            animation: _roofOpenController,
-            builder: (context, _) {
-              final roofAlpha =
-                  (1.0 - Curves.easeOut.transform(_roofOpenController.value))
-                      .clamp(0.0, 1.0);
-              return Stadium3DOverview(
-                height: 248,
-                stands: _controller.stands,
-                selectedStand: stand,
-                onStandSelected: _controller.selectStand,
-                showCityMap: true,
-                initialDaylightMap: _homeDaylight,
-                roofOpacity: roofAlpha,
-                ledRingIntensity: _homeDaylight ? 0.0 : 0.85,
-              );
-            },
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // Dramatic Interactive 3D Stadium Bowl (roof lifts open to reveal pitch!)
+          RepaintBoundary(
+            child: AnimatedBuilder(
+              animation: _roofOpenController,
+              builder: (context, _) {
+                final roofAlpha =
+                    (1.0 - Curves.easeOut.transform(_roofOpenController.value))
+                        .clamp(0.0, 1.0);
+                return Stadium3DOverview(
+                  height: 248,
+                  stands: _controller.stands,
+                  selectedStand: stand,
+                  onStandSelected: _controller.selectStand,
+                  showCityMap: true,
+                  initialDaylightMap: _homeDaylight,
+                  roofOpacity: roofAlpha,
+                  ledRingIntensity: _homeDaylight ? 0.0 : 0.85,
+                );
+              },
+            ),
           ),
-        ),
-        const SizedBox(height: 14),
+          const SizedBox(height: 14),
 
-        // Stand / Category Selector Cards
-        SizedBox(
-          height: 82,
-          child: ListView.separated(
-            scrollDirection: Axis.horizontal,
-            itemCount: _controller.stands.length,
-            separatorBuilder: (_, __) => const SizedBox(width: 10),
-            itemBuilder: (context, index) {
-              final item = _controller.stands[index];
-              final isSelected = item.id == stand.id;
-              final available = _controller.availableCountForStand(item.id);
+          // Stand / Category Selector Cards
+          SizedBox(
+            height: 82,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              itemCount: _controller.stands.length,
+              separatorBuilder: (_, __) => const SizedBox(width: 10),
+              itemBuilder: (context, index) {
+                final item = _controller.stands[index];
+                final isSelected = item.id == stand.id;
+                final available = _controller.availableCountForStand(item.id);
 
-              return InkWell(
-                onTap: () => _controller.selectStand(item),
-                borderRadius: BorderRadius.circular(16),
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 180),
-                  width: 172,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 10,
-                  ),
-                  decoration: BoxDecoration(
-                    color: isSelected
-                        ? item.accentColor.withValues(alpha: 0.16)
-                        : AppTheme.surface,
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(
-                      color: isSelected
-                          ? item.accentColor
-                          : Colors.white.withValues(alpha: 0.08),
-                      width: isSelected ? 1.6 : 1.0,
+                return InkWell(
+                  onTap: () => _controller.selectStand(item),
+                  borderRadius: BorderRadius.circular(16),
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 180),
+                    width: 172,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 10,
                     ),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Row(
-                        children: [
-                          Container(
-                            width: 8,
-                            height: 8,
-                            decoration: BoxDecoration(
-                              color: item.accentColor,
-                              shape: BoxShape.circle,
-                            ),
-                          ),
-                          const SizedBox(width: 6),
-                          Expanded(
-                            child: Text(
-                              item.shortCode,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w800,
-                                color: AppTheme.textPrimary,
+                    decoration: BoxDecoration(
+                      color: isSelected
+                          ? item.accentColor.withValues(alpha: 0.16)
+                          : AppTheme.surface,
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(
+                        color: isSelected
+                            ? item.accentColor
+                            : Colors.white.withValues(alpha: 0.08),
+                        width: isSelected ? 1.6 : 1.0,
+                      ),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Row(
+                          children: [
+                            Container(
+                              width: 8,
+                              height: 8,
+                              decoration: BoxDecoration(
+                                color: item.accentColor,
+                                shape: BoxShape.circle,
                               ),
                             ),
-                          ),
-                          Icon(Icons.star, size: 11, color: item.accentColor),
-                          const SizedBox(width: 2),
-                          Text(
-                            item.viewRating.toStringAsFixed(1),
-                            style: const TextStyle(
-                              fontSize: 10.5,
-                              fontWeight: FontWeight.w700,
-                              color: AppTheme.textSecondary,
-                            ),
-                          ),
-                        ],
-                      ),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Flexible(
-                            child: FittedBox(
-                              fit: BoxFit.scaleDown,
-                              alignment: Alignment.centerLeft,
+                            const SizedBox(width: 6),
+                            Expanded(
                               child: Text(
-                                _formatIdr(item.priceIdr),
-                                style: TextStyle(
-                                  fontSize: 12.5,
+                                item.shortCode,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 12,
                                   fontWeight: FontWeight.w800,
-                                  color: item.accentColor,
+                                  color: AppTheme.textPrimary,
                                 ),
                               ),
                             ),
-                          ),
-                          const SizedBox(width: 8),
-                          Text(
-                            '$available kursi',
-                            style: const TextStyle(
-                              fontSize: 10.5,
-                              color: AppTheme.textSecondary,
+                            Icon(Icons.star, size: 11, color: item.accentColor),
+                            const SizedBox(width: 2),
+                            Text(
+                              item.viewRating.toStringAsFixed(1),
+                              style: const TextStyle(
+                                fontSize: 10.5,
+                                fontWeight: FontWeight.w700,
+                                color: AppTheme.textSecondary,
+                              ),
                             ),
-                          ),
-                        ],
-                      ),
-                    ],
+                          ],
+                        ),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Flexible(
+                              child: FittedBox(
+                                fit: BoxFit.scaleDown,
+                                alignment: Alignment.centerLeft,
+                                child: Text(
+                                  _formatIdr(item.priceIdr),
+                                  style: TextStyle(
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w800,
+                                    color: item.accentColor,
+                                  ),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Text(
+                              '$available kursi',
+                              style: const TextStyle(
+                                fontSize: 10.5,
+                                color: AppTheme.textSecondary,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
                   ),
+                );
+              },
+            ),
+          ),
+          const SizedBox(height: 14),
+
+          // Live "View from your seat" Card for the selected stand
+          if (focusedSeat != null)
+            _LiveMiniPovCard(
+              stand: stand,
+              seat: focusedSeat,
+              match: _controller.match,
+              standSeats: _controller.currentStandSeats,
+              formattedPrice: _formatIdr(stand.priceIdr),
+              onOpenPov: () => _openPovPreview(focusedSeat),
+              onComparePov: () => _openPovComparison(seatA: focusedSeat),
+            ),
+          const SizedBox(height: 14),
+
+          // Drill-down Primary CTA into Step 2 (3D Seat Selector)
+          SizedBox(
+            height: 50,
+            child: FilledButton.icon(
+              style: FilledButton.styleFrom(
+                backgroundColor: stand.accentColor,
+                foregroundColor: Colors.black,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(16),
                 ),
-              );
-            },
-          ),
-        ),
-        const SizedBox(height: 14),
-
-        // Live "View from your seat" Card for the selected stand
-        if (focusedSeat != null)
-          _LiveMiniPovCard(
-            stand: stand,
-            seat: focusedSeat,
-            match: _controller.match,
-            standSeats: _controller.currentStandSeats,
-            formattedPrice: _formatIdr(stand.priceIdr),
-            onOpenPov: () => _openPovPreview(focusedSeat),
-            onComparePov: () => _openPovComparison(seatA: focusedSeat),
-          ),
-        const SizedBox(height: 14),
-
-        // Drill-down Primary CTA into Step 2 (3D Seat Selector)
-        SizedBox(
-          height: 50,
-          child: FilledButton.icon(
-            style: FilledButton.styleFrom(
-              backgroundColor: stand.accentColor,
-              foregroundColor: Colors.black,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(16),
+              ),
+              onPressed: () => setState(() => _activeStep = 1),
+              icon: const Icon(Icons.event_seat_rounded, size: 19),
+              label: Text(
+                'Pilih Nomor Kursi di ${stand.shortCode}',
+                style: const TextStyle(
+                  fontWeight: FontWeight.w800,
+                  fontSize: 14,
+                ),
               ),
             ),
-            onPressed: () => setState(() => _activeStep = 1),
-            icon: const Icon(Icons.event_seat_rounded, size: 19),
-            label: Text(
-              'Pilih Nomor Kursi di ${stand.shortCode}',
-              style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14),
-            ),
           ),
-        ),
-      ],
+          const SizedBox(height: 12),
+          _CrowdSimulatorCard(
+            controller: _controller,
+            onBurstFeedback: (count) {
+              if (count > 0) {
+                _showNotice(
+                  'Simulasi $count kursi dikunci penonton lain di ${_controller.match.venueShortCode}.',
+                );
+              }
+            },
+          ),
+        ],
+      ),
     );
   }
 
   Widget _buildSeatSelectorStage(StadiumStand stand, SeatEntity? focusedSeat) {
-    return ListView(
+    return SingleChildScrollView(
       key: const ValueKey('stage-seats'),
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
-      children: [
-        // Live "View from your seat" Card synced with hovered/tapped seat
-        if (focusedSeat != null) ...[
-          _LiveMiniPovCard(
-            stand: stand,
-            seat: focusedSeat,
-            match: _controller.match,
-            standSeats: _controller.currentStandSeats,
-            formattedPrice: _formatIdr(stand.priceIdr),
-            onOpenPov: () => _openPovPreview(focusedSeat),
-            onComparePov: () => _openPovComparison(seatA: focusedSeat),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // Live "View from your seat" Card synced with hovered/tapped seat
+          if (focusedSeat != null) ...[
+            _LiveMiniPovCard(
+              stand: stand,
+              seat: focusedSeat,
+              match: _controller.match,
+              standSeats: _controller.currentStandSeats,
+              formattedPrice: _formatIdr(stand.priceIdr),
+              onOpenPov: () => _openPovPreview(focusedSeat),
+              onComparePov: () => _openPovComparison(seatA: focusedSeat),
+            ),
+            const SizedBox(height: 10),
+          ],
+
+          // Smart Seat Finder Presets + Adjacent Pair + Compare B Pin
+          _SmartSeatFinderBar(
+            controller: _controller,
+            onSeatRecommended: (_, __) {},
+            onSelectAdjacentPair: () {
+              final err = _controller.selectAdjacentSeats(2);
+              if (err != null) _showNotice(err);
+            },
+            onSelectRecommendedSeat: (seat) {
+              final err = _controller.toggleSeatSelection(seat);
+              if (err != null) _showNotice(err);
+            },
+            onPinCompare: (seat, st) {
+              _controller.pinSeatForCompare(seat, st);
+              _showNotice(
+                '${st.shortCode} ${seat.displayCode} disimpan sebagai Kandidat B pembanding.',
+              );
+            },
           ),
           const SizedBox(height: 10),
+
+          // Sculpted 3D Perspective Tiered Seat Grid + 2D Toggle
+          SeatMatrixGrid(
+            stand: stand,
+            seats: _controller.currentStandSeats,
+            focusedSeat: focusedSeat,
+            onSeatTapped: (seat) {
+              final err = _controller.toggleSeatSelection(seat);
+              if (err != null) _showNotice(err);
+            },
+            onPreviewPovTapped: _openPovPreview,
+          ),
+          const SizedBox(height: 10),
+
+          _CrowdSimulatorCard(
+            controller: _controller,
+            compact: true,
+            onBurstFeedback: (count) {
+              if (count > 0) {
+                _showNotice(
+                  'Simulasi $count kursi dikunci penonton lain di ${_controller.match.venueShortCode}.',
+                );
+              }
+            },
+          ),
         ],
-
-        // Smart Seat Finder Presets + Adjacent Pair + Compare B Pin
-        _SmartSeatFinderBar(
-          controller: _controller,
-          onSeatRecommended: (_, __) {},
-          onSelectAdjacentPair: () {
-            final err = _controller.selectAdjacentSeats(2);
-            if (err != null) _showNotice(err);
-          },
-          onSelectRecommendedSeat: (seat) {
-            final err = _controller.toggleSeatSelection(seat);
-            if (err != null) _showNotice(err);
-          },
-          onPinCompare: (seat, st) {
-            _controller.pinSeatForCompare(seat, st);
-            _showNotice(
-              '${st.shortCode} ${seat.displayCode} disimpan sebagai Kandidat B pembanding.',
-            );
-          },
-        ),
-        const SizedBox(height: 10),
-
-        // Sculpted 3D Perspective Tiered Seat Grid + 2D Toggle
-        SeatMatrixGrid(
-          stand: stand,
-          seats: _controller.currentStandSeats,
-          focusedSeat: focusedSeat,
-          onSeatTapped: (seat) {
-            final err = _controller.toggleSeatSelection(seat);
-            if (err != null) _showNotice(err);
-          },
-          onPreviewPovTapped: _openPovPreview,
-        ),
-      ],
+      ),
     );
   }
 }
@@ -3086,6 +3141,7 @@ class _ETicketModalSheet extends StatelessWidget {
   final VoidCallback? onCopyCode;
   final VoidCallback? onOpenWayfinder;
   final VoidCallback? onOpenScanner;
+  final VoidCallback? onOpenPrintablePass;
   final VoidCallback? onRequestRefund;
   final VoidCallback? onRequestTransfer;
   final VoidCallback onClose;
@@ -3098,6 +3154,7 @@ class _ETicketModalSheet extends StatelessWidget {
     this.onCopyCode,
     this.onOpenWayfinder,
     this.onOpenScanner,
+    this.onOpenPrintablePass,
     this.onRequestRefund,
     this.onRequestTransfer,
     required this.onClose,
@@ -3144,7 +3201,9 @@ class _ETicketModalSheet extends StatelessWidget {
             ),
             const SizedBox(height: 12),
             Text(
-              isJustPurchased ? 'Pemesanan Berhasil!' : 'E-Ticket Resmi GBK',
+              isJustPurchased
+                  ? 'Pemesanan Berhasil!'
+                  : 'E-Ticket Resmi ${match.venueShortCode}',
               style: const TextStyle(
                 fontSize: 18,
                 fontWeight: FontWeight.w800,
@@ -3189,7 +3248,7 @@ class _ETicketModalSheet extends StatelessWidget {
                           children: [
                             Expanded(
                               child: Text(
-                                match.competition.toUpperCase(),
+                                '${match.venueShortCode} • ${match.competition.toUpperCase()}',
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: const TextStyle(
@@ -3216,9 +3275,22 @@ class _ETicketModalSheet extends StatelessWidget {
                         const SizedBox(height: 2),
                         Text(
                           '${match.stadiumName} • ${match.kickoffLabel}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
                             fontSize: 11.5,
                             color: AppTheme.textSecondary,
+                          ),
+                        ),
+                        const SizedBox(height: 3),
+                        Text(
+                          '${match.venueCity} • Kickoff ${match.countdownLabel}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w700,
+                            color: AppTheme.primary,
                           ),
                         ),
                         const SizedBox(height: 10),
@@ -3667,64 +3739,97 @@ class _ETicketModalSheet extends StatelessWidget {
               ),
               const SizedBox(height: 10),
             ],
-            Row(
-              children: [
-                if (onOpenScanner != null) ...[
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      key: const ValueKey('ticket_verify_scan_button'),
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: AppTheme.vipGold,
-                        side: BorderSide(
-                          color: AppTheme.vipGold.withValues(alpha: 0.55),
+            if (onOpenPrintablePass != null || onOpenScanner != null) ...[
+              Row(
+                children: [
+                  if (onOpenPrintablePass != null) ...[
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        key: const ValueKey('open_printable_pass_button'),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: Colors.white,
+                          side: BorderSide(
+                            color: Colors.white.withValues(alpha: 0.24),
+                          ),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 11,
+                          ),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
                         ),
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 13,
-                        ),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(14),
-                        ),
-                      ),
-                      onPressed: onOpenScanner,
-                      icon: const Icon(Icons.qr_code_scanner_rounded, size: 16),
-                      label: const FittedBox(
-                        fit: BoxFit.scaleDown,
-                        child: Text(
-                          'Uji Scan QR',
-                          style: TextStyle(
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w800,
+                        onPressed: onOpenPrintablePass,
+                        icon: const Icon(Icons.print_rounded, size: 15),
+                        label: const FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            'Cetak Pass',
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                            ),
                           ),
                         ),
                       ),
                     ),
-                  ),
-                  const SizedBox(width: 8),
-                ],
-                Expanded(
-                  child: SizedBox(
-                    height: 48,
-                    child: FilledButton(
-                      style: FilledButton.styleFrom(
-                        backgroundColor: AppTheme.primary,
-                        foregroundColor: Colors.black,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(14),
+                    if (onOpenScanner != null) const SizedBox(width: 8),
+                  ],
+                  if (onOpenScanner != null)
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        key: const ValueKey('ticket_verify_scan_button'),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: AppTheme.vipGold,
+                          side: BorderSide(
+                            color: AppTheme.vipGold.withValues(alpha: 0.55),
+                          ),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 11,
+                          ),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
                         ),
-                      ),
-                      onPressed: onClose,
-                      child: const Text(
-                        'Selesai',
-                        style: TextStyle(
-                          fontWeight: FontWeight.w800,
-                          fontSize: 14,
+                        onPressed: onOpenScanner,
+                        icon: const Icon(
+                          Icons.qr_code_scanner_rounded,
+                          size: 15,
+                        ),
+                        label: const FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            'Uji Scan QR',
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
                         ),
                       ),
                     ),
+                ],
+              ),
+              const SizedBox(height: 10),
+            ],
+            SizedBox(
+              width: double.infinity,
+              height: 48,
+              child: FilledButton(
+                style: FilledButton.styleFrom(
+                  backgroundColor: AppTheme.primary,
+                  foregroundColor: Colors.black,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
                   ),
                 ),
-              ],
+                onPressed: onClose,
+                child: const Text(
+                  'Selesai',
+                  style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14),
+                ),
+              ),
             ),
           ],
         ),
@@ -4151,6 +4256,176 @@ class _TransferHolderDialogState extends State<_TransferHolderDialog> {
           child: const Text('Transfer Tiket'),
         ),
       ],
+    );
+  }
+}
+
+class _CrowdSimulatorCard extends StatelessWidget {
+  final BookingController controller;
+  final bool compact;
+  final ValueChanged<int>? onBurstFeedback;
+
+  const _CrowdSimulatorCard({
+    required this.controller,
+    this.compact = false,
+    this.onBurstFeedback,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final running = controller.isCrowdSimulatorRunning;
+    final events = controller.simulatedEventsCount;
+    final activity =
+        controller.lastSimulatorActivity ??
+        'Uji rebutan kursi & kunci real-time di ${controller.match.venueShortCode}';
+
+    return Container(
+      padding: EdgeInsets.fromLTRB(12, compact ? 8 : 10, 12, compact ? 8 : 10),
+      decoration: BoxDecoration(
+        color: running
+            ? AppTheme.vipGold.withValues(alpha: 0.08)
+            : AppTheme.surface,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(
+          color: running
+              ? AppTheme.vipGold.withValues(alpha: 0.55)
+              : Colors.white.withValues(alpha: 0.10),
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Icon(
+                running ? Icons.sensors_rounded : Icons.groups_2_outlined,
+                size: 16,
+                color: running ? AppTheme.vipGold : AppTheme.accent,
+              ),
+              const SizedBox(width: 7),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Simulator Pembeli Real-Time',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w800,
+                        color: Colors.white,
+                      ),
+                    ),
+                    Text(
+                      activity,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 10.5,
+                        color: AppTheme.textSecondary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 6),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                decoration: BoxDecoration(
+                  color: (running ? AppTheme.vipGold : Colors.white).withValues(
+                    alpha: 0.12,
+                  ),
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: Text(
+                  running ? 'LIVE • $events' : '$events ev',
+                  style: TextStyle(
+                    fontSize: 9.5,
+                    fontWeight: FontWeight.w800,
+                    color: running ? AppTheme.vipGold : AppTheme.textSecondary,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton.icon(
+                  key: const ValueKey('crowd_simulator_toggle'),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: running ? AppTheme.vipGold : Colors.white,
+                    side: BorderSide(
+                      color: (running ? AppTheme.vipGold : Colors.white)
+                          .withValues(alpha: 0.28),
+                    ),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 8,
+                    ),
+                    minimumSize: Size.zero,
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                  ),
+                  onPressed: controller.toggleCrowdSimulator,
+                  icon: Icon(
+                    running ? Icons.pause_rounded : Icons.play_arrow_rounded,
+                    size: 15,
+                  ),
+                  label: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      running ? 'Hentikan Demo' : 'Demo Crowd',
+                      style: const TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: FilledButton.icon(
+                  key: const ValueKey('crowd_simulator_burst'),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: AppTheme.accent.withValues(alpha: 0.16),
+                    foregroundColor: AppTheme.accent,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 8,
+                    ),
+                    minimumSize: Size.zero,
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                  ),
+                  onPressed: () async {
+                    final n = await controller.triggerCrowdBurst(count: 4);
+                    onBurstFeedback?.call(n);
+                  },
+                  icon: const Icon(Icons.bolt_rounded, size: 15),
+                  label: const FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      'Simulasi Ramai +4',
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
     );
   }
 }
