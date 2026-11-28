@@ -73,7 +73,11 @@ class _PovComparisonSheetState extends State<PovComparisonSheet> {
     StadiumStand stand,
     SeatEntity seat,
   ) {
-    final pos = StadiumTribuneMetrics.eyePositionForSeat(seat, stand.side);
+    final pos = StadiumTribuneMetrics.eyePositionForSeat(
+      seat,
+      stand.side,
+      stadiumId: widget.controller.match.stadiumId,
+    );
     final dx = _focusTarget.tx - pos.x;
     final dy = _focusTarget.ty - pos.y;
     final dz = _focusTarget.tz - pos.z;

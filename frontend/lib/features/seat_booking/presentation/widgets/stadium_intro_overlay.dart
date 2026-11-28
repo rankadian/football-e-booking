@@ -111,6 +111,12 @@ class _StadiumIntroOverlayState extends State<StadiumIntroOverlay> {
           ]
         : null;
 
+    final String heroHeadline = switch (match.stadiumId) {
+      'jis' => 'Jakarta\nInternational',
+      'gbla' => 'Gelora Bandung\nLautan Api',
+      _ => 'Gelora Bung\nKarno',
+    };
+
     // Pre-build heavy static UI subtrees once so 60fps animation frames only update transforms/opacity.
     final Widget nightHeroChild = IgnorePointer(
       child: SafeArea(
@@ -119,9 +125,9 @@ class _StadiumIntroOverlayState extends State<StadiumIntroOverlay> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text(
-                'JAKARTA • INDONESIA',
-                style: TextStyle(
+              Text(
+                '${match.venueCity.toUpperCase()} • INDONESIA',
+                style: const TextStyle(
                   fontSize: 10.5,
                   fontWeight: FontWeight.w800,
                   color: AppTheme.accent,
@@ -129,9 +135,9 @@ class _StadiumIntroOverlayState extends State<StadiumIntroOverlay> {
                 ),
               ),
               const SizedBox(height: 8),
-              const Text(
-                'Gelora Bung\nKarno',
-                style: TextStyle(
+              Text(
+                heroHeadline,
+                style: const TextStyle(
                   fontSize: 32,
                   height: 1.06,
                   fontWeight: FontWeight.w900,

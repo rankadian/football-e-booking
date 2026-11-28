@@ -132,6 +132,7 @@ class _GateWayfinderSheetState extends State<GateWayfinderSheet> {
                   key: ValueKey('gate_3d_${stand.id}_$_daylight'),
                   height: 215,
                   borderRadius: 18,
+                  stadiumId: widget.order.match.stadiumId,
                   stands: widget.stands,
                   selectedStand: stand,
                   onStandSelected: (_) {},

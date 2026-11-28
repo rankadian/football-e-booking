@@ -321,6 +321,7 @@ class MockStadiumData {
   /// Generates realistic seat matrix and accurate 3D eye coordinates per seat.
   static Map<String, List<SeatEntity>> generateAllSeats({
     int matchOffset = 0,
+    String stadiumId = 'gbk',
     List<StadiumStand> venueStands = stands,
   }) {
     final Map<String, List<SeatEntity>> result = {};
@@ -336,6 +337,7 @@ class MockStadiumData {
             stand: stand,
             rowIndex: r,
             colIndex: c,
+            stadiumId: stadiumId,
           );
 
           seats.add(
@@ -368,9 +370,11 @@ class MockStadiumData {
     String matchId,
   ) {
     final idx = matches.indexWhere((m) => m.id == matchId);
+    final stadiumId = idx < 0 ? 'gbk' : matches[idx].stadiumId;
     final venueStands = standsForMatch(matchId);
     return generateAllSeats(
       matchOffset: idx < 0 ? 0 : idx,
+      stadiumId: stadiumId,
       venueStands: venueStands,
     );
   }
@@ -391,6 +395,7 @@ class MockStadiumData {
     required StadiumStand stand,
     required int rowIndex,
     required int colIndex,
+    required String stadiumId,
   }) {
     final lateral = StadiumTribuneMetrics.lateralForCol(
       stand.side,
@@ -398,7 +403,10 @@ class MockStadiumData {
       stand.seatsPerRow,
     );
     final elevationY = StadiumTribuneMetrics.eyeYForRow(rowIndex);
-    final setback = StadiumTribuneMetrics.seatSetbackForRow(rowIndex);
+    final setback = StadiumTribuneMetrics.seatSetbackForRow(
+      rowIndex,
+      stadiumId: stadiumId,
+    );
 
     switch (stand.side) {
       case StandSide.west:

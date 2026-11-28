@@ -188,7 +188,11 @@ class _SeatPov3DViewerState extends State<SeatPov3DViewer>
   }
 
   SeatPosition3D get _effectiveEyePos =>
-      StadiumTribuneMetrics.eyePositionForSeat(_currentSeat, widget.stand.side);
+      StadiumTribuneMetrics.eyePositionForSeat(
+        _currentSeat,
+        widget.stand.side,
+        stadiumId: widget.match?.stadiumId ?? 'gbk',
+      );
 
   void _aimAtTarget(double tx, double ty, double tz) {
     final pos = _effectiveEyePos;
@@ -910,6 +914,7 @@ class _BakedRowItem {
   final double cz;
   final bool isHandrail;
   final int? seatNumber;
+  final Color labelColor;
   final Vec3? labelPos;
   final List<SolidFace3D> highFaces;
   final List<SolidFace3D> farFaces;
@@ -921,6 +926,7 @@ class _BakedRowItem {
     required this.cz,
     required this.isHandrail,
     required this.seatNumber,
+    this.labelColor = Colors.white,
     required this.labelPos,
     required this.highFaces,
     required this.farFaces,
@@ -1017,18 +1023,20 @@ class _CachedStadiumScene {
   });
 
   static _CachedStadiumScene obtain({
+    required String stadiumId,
     required StandSide standSide,
     required SeatEntity currentSeat,
     required SeatPosition3D eyePos,
     required List<SeatEntity> standSeats,
     required bool isDaylight,
   }) {
+    final spec = StadiumArchitectureSpec.forStadium(stadiumId);
     int statusHash = 17;
     for (final s in standSeats) {
       statusHash = (statusHash * 31 + s.status.index) & 0x3fffffff;
     }
     final key =
-        '${standSide.name}|${currentSeat.id}|${isDaylight ? 1 : 0}|$statusHash';
+        '${spec.stadiumId}|${standSide.name}|${currentSeat.id}|${isDaylight ? 1 : 0}|$statusHash';
     final hit = _cache.remove(key);
     if (hit != null) {
       _cache[key] = hit;
@@ -1038,6 +1046,7 @@ class _CachedStadiumScene {
       _cache.remove(_cache.keys.first);
     }
     final built = _build(
+      spec: spec,
       standSide: standSide,
       currentSeat: currentSeat,
       eyePos: eyePos,
@@ -1190,6 +1199,7 @@ class _CachedStadiumScene {
   }
 
   static _CachedStadiumScene _build({
+    required StadiumArchitectureSpec spec,
     required StandSide standSide,
     required SeatEntity currentSeat,
     required SeatPosition3D eyePos,
@@ -1197,11 +1207,15 @@ class _CachedStadiumScene {
     required bool isDaylight,
   }) {
     final surroundingFaces = _buildSurroundingFaces(
+      spec: spec,
       standSide: standSide,
       isDaylight: isDaylight,
     );
-    final dugoutFaces = _buildDugoutFaces();
-    final floodlightFaces = _buildFloodlightFaces(isDaylight: isDaylight);
+    final dugoutFaces = _buildDugoutFaces(spec: spec);
+    final floodlightFaces = _buildFloodlightFaces(
+      spec: spec,
+      isDaylight: isDaylight,
+    );
 
     final isEW = _isEW(standSide);
     final halfSpan = _halfSpan(standSide);
@@ -1230,9 +1244,6 @@ class _CachedStadiumScene {
     final stairTreadColor = isDaylight
         ? const Color(0xFF78869B)
         : const Color(0xFF334155);
-    final upperSeatColor = isDaylight
-        ? const Color(0xFF2563EB)
-        : const Color(0xFF1D4ED8);
     final handrailMetal = isDaylight
         ? const Color(0xFFE2E8F0)
         : const Color(0xFF94A3B8);
@@ -1240,9 +1251,10 @@ class _CachedStadiumScene {
         ? const Color(0xFF64748B)
         : const Color(0xFF475569);
 
-    final maxBack = isEW ? 31.5 : 30.0;
-    const concourseFront = 19.875;
-    const concourseBack = 23.60;
+    final prox = spec.frontProximityOffset;
+    final maxBack = (isEW ? 31.5 : 30.0) + prox;
+    final concourseFront = 19.875 + prox;
+    final concourseBack = 23.60 + prox;
     final concourseY = StadiumTribuneMetrics.floorYForRow(7);
     final upperStepRise = isEW ? 2.1 : 1.75;
 
@@ -1261,7 +1273,7 @@ class _CachedStadiumScene {
         rightStart: -0.45,
         rightEnd: 0.45,
         yBottom: 11.4 + 4 * upperStepRise - 0.5,
-        yTop: 24.4,
+        yTop: spec.threeTierBowl ? 27.6 : 24.4,
         topColor: const Color(0xFF334155),
         sideColor: const Color(0xFF1E293B),
         lightDir: _sunDir,
@@ -1269,7 +1281,7 @@ class _CachedStadiumScene {
     }
 
     final upperTierSteps = <SolidFace3D>[];
-    const upperSteps = 4;
+    final upperSteps = spec.threeTierBowl ? 5 : 4;
     for (int t = upperSteps - 1; t >= 0; t--) {
       final f0 = concourseBack + (maxBack - concourseBack) * (t / upperSteps);
       final f1 =
@@ -1279,13 +1291,18 @@ class _CachedStadiumScene {
       for (int b = 0; b < 12; b++) {
         final l0 = -halfSpan + (halfSpan * 2) * (b / 12);
         final l1 = -halfSpan + (halfSpan * 2) * ((b + 1) / 12);
+        final tierStepCol = spec.seatMosaicColor(
+          segmentIndex: b,
+          stepIndex: t,
+          isDaylight: isDaylight,
+        );
         _addQuadFace(
           upperTierSteps,
           _standVec(standSide, f0, yTop, l0),
           _standVec(standSide, f0, yTop, l1),
           _standVec(standSide, f1, yTop, l1),
           _standVec(standSide, f1, yTop, l0),
-          upperSeatColor,
+          tierStepCol,
           strokeColor: Colors.white.withValues(alpha: 0.12),
         );
         _addQuadFace(
@@ -1320,7 +1337,7 @@ class _CachedStadiumScene {
         _standVec(standSide, concourseBack - 0.15, concourseY + 2.55, vs.l1),
         _standVec(standSide, concourseBack - 0.15, concourseY + 3.25, vs.l1),
         _standVec(standSide, concourseBack - 0.15, concourseY + 3.25, vs.l0),
-        const Color(0xFF0284C7),
+        spec.mezzanineAccentColor,
       );
       if (vs.isTunnel) {
         _addQuadFace(
@@ -1363,7 +1380,9 @@ class _CachedStadiumScene {
       );
     }
 
-    const railSetback = StadiumTribuneMetrics.baseFrontSetback;
+    final railSetback = StadiumTribuneMetrics.baseFrontSetbackFor(
+      spec.stadiumId,
+    );
     const floorA = StadiumTribuneMetrics.frontPitchWallHeight;
     final pitchWallAndRail = <SolidFace3D>[];
     final glassPaneQuads = <List<_P3>>[];
@@ -1430,9 +1449,18 @@ class _CachedStadiumScene {
 
     final rows = <_BakedRowData>[];
     for (int r = 0; r < 8; r++) {
-      final fS = StadiumTribuneMetrics.frontSetbackForRow(r);
-      final bS = StadiumTribuneMetrics.backSetbackForRow(r);
-      final seatS = StadiumTribuneMetrics.seatSetbackForRow(r);
+      final fS = StadiumTribuneMetrics.frontSetbackForRow(
+        r,
+        stadiumId: spec.stadiumId,
+      );
+      final bS = StadiumTribuneMetrics.backSetbackForRow(
+        r,
+        stadiumId: spec.stadiumId,
+      );
+      final seatS = StadiumTribuneMetrics.seatSetbackForRow(
+        r,
+        stadiumId: spec.stadiumId,
+      );
       final floorY = StadiumTribuneMetrics.floorYForRow(r);
       final prevY = r == 0 ? 0.0 : StadiumTribuneMetrics.floorYForRow(r - 1);
 
@@ -1720,7 +1748,13 @@ class _CachedStadiumScene {
         int? seatNumber,
         required bool isSelf,
       }) {
-        final colors = _chairPalette(status, isDaylight);
+        final colors = _chairPalette(
+          status,
+          isDaylight,
+          spec: spec,
+          rowIndex: r,
+          lateral: lat,
+        );
         final floorCenter = _standVec(standSide, seatS, floorY, lat);
         final highFaces = <SolidFace3D>[];
         appendSolidStadiumChair(
@@ -1758,6 +1792,11 @@ class _CachedStadiumScene {
           lightDir: _sunDir,
         );
 
+        final labelCol =
+            ThemeData.estimateBrightnessForColor(colors.seat) ==
+                Brightness.light
+            ? const Color(0xFF0F172A)
+            : Colors.white;
         final anchor = _standVec(standSide, seatS, floorY + 0.48, lat);
         items.add(
           _BakedRowItem(
@@ -1767,6 +1806,7 @@ class _CachedStadiumScene {
             cz: anchor.z,
             isHandrail: false,
             seatNumber: isSelf ? null : seatNumber,
+            labelColor: labelCol,
             labelPos: isSelf
                 ? null
                 : _standVec(standSide, seatS + 0.14, floorY + 0.74, lat),
@@ -1774,67 +1814,6 @@ class _CachedStadiumScene {
             farFaces: farFaces,
           ),
         );
-      }
-
-      if (rowEntities.length >= 24) {
-        // True 1-to-1 seat rendering matching seat selection matrix count & numbers
-        for (final ent in rowEntities) {
-          final lat = _lateralOf(standSide, ent.position3D.x, ent.position3D.z);
-          final bool isSelf = (r == rCam) && ent.id == currentSeat.id;
-          addChairUnit(
-            lat: lat,
-            status: ent.status,
-            seatNumber: ent.seatNumber,
-            isSelf: isSelf,
-          );
-        }
-      } else {
-        // Fallback when connected to legacy reduced-capacity data
-        const chairSpacing = 1.25;
-        for (double lat = -seatSpan; lat <= seatSpan; lat += chairSpacing) {
-          bool inAisle = false;
-          for (final ax in aisles) {
-            if ((lat - ax).abs() < 1.05) {
-              inAisle = true;
-              break;
-            }
-          }
-          if (inAisle) continue;
-
-          SeatEntity? matchedEntity;
-          double bestDist = 0.68;
-          for (final ent in rowEntities) {
-            final entLat = _lateralOf(
-              standSide,
-              ent.position3D.x,
-              ent.position3D.z,
-            );
-            final d = (entLat - lat).abs();
-            if (d < bestDist) {
-              bestDist = d;
-              matchedEntity = ent;
-            }
-          }
-
-          final bool isSelf =
-              (r == rCam) && matchedEntity?.id == currentSeat.id;
-          final SeatStatus status;
-          if (matchedEntity != null) {
-            status = matchedEntity.status;
-          } else {
-            final hash = ((r * 13 + (lat * 10).round().abs()) % 17);
-            status = hash == 0 || hash == 7
-                ? SeatStatus.sold
-                : SeatStatus.available;
-          }
-
-          addChairUnit(
-            lat: lat,
-            status: status,
-            seatNumber: matchedEntity?.seatNumber,
-            isSelf: isSelf,
-          );
-        }
       }
 
       if (rowEntities.length >= 24) {
@@ -1934,16 +1913,22 @@ class _CachedStadiumScene {
 
   static ({Color seat, Color cushion, Color rim, Color shell}) _chairPalette(
     SeatStatus status,
-    bool isDaylight,
-  ) {
+    bool isDaylight, {
+    required StadiumArchitectureSpec spec,
+    required int rowIndex,
+    required double lateral,
+  }) {
     switch (status) {
       case SeatStatus.available:
+        final palette = isDaylight
+            ? spec.seatMosaicDayColors
+            : spec.seatMosaicNightColors;
+        final blockIdx = (lateral / 9.5).floor().abs() + (rowIndex ~/ 2);
+        final seat = palette[blockIdx % palette.length];
         return (
-          seat: isDaylight ? const Color(0xFF2563EB) : const Color(0xFF1D4ED8),
-          cushion: isDaylight
-              ? const Color(0xFF1E40AF)
-              : const Color(0xFF172554),
-          rim: const Color(0xFF93C5FD),
+          seat: seat,
+          cushion: Color.lerp(seat, const Color(0xFF0F172A), 0.28)!,
+          rim: Color.lerp(seat, Colors.white, 0.32)!,
           shell: const Color(0xFF0F172A),
         );
       case SeatStatus.selected:
@@ -1972,13 +1957,19 @@ class _CachedStadiumScene {
     }
   }
 
-  static List<SolidFace3D> _buildDugoutFaces() {
+  static List<SolidFace3D> _buildDugoutFaces({
+    required StadiumArchitectureSpec spec,
+  }) {
     final faces = <SolidFace3D>[];
+    final double xBack = spec.hasRunningTrack ? -38.4 : -35.8;
+    final double xFront = spec.hasRunningTrack ? -36.2 : -34.25;
+    final double xSeat = (xBack + xFront) * 0.5;
+    final Color dugoutTrim = spec.mezzanineAccentColor;
     for (final zCenter in [-18.0, 18.0]) {
       appendSolidBox(
         faces,
-        minX: -38.4,
-        maxX: -36.2,
+        minX: xBack,
+        maxX: xFront,
         minY: 0.0,
         maxY: 0.25,
         minZ: zCenter - 5.2,
@@ -1989,8 +1980,8 @@ class _CachedStadiumScene {
       );
       appendSolidBox(
         faces,
-        minX: -38.4,
-        maxX: -38.1,
+        minX: xBack,
+        maxX: xBack + 0.3,
         minY: 0.25,
         maxY: 2.05,
         minZ: zCenter - 5.0,
@@ -2001,14 +1992,14 @@ class _CachedStadiumScene {
       );
       appendSolidBox(
         faces,
-        minX: -38.5,
-        maxX: -36.3,
+        minX: xBack - 0.1,
+        maxX: xFront - 0.1,
         minY: 2.05,
         maxY: 2.24,
         minZ: zCenter - 5.1,
         maxZ: zCenter + 5.1,
         topColor: const Color(0xFF475569),
-        sideColor: const Color(0xFF38BDF8),
+        sideColor: dugoutTrim,
         includeBottom: true,
         lightDir: _sunDir,
       );
@@ -2016,14 +2007,14 @@ class _CachedStadiumScene {
         final sz = zCenter - 3.3 + s * 2.2;
         appendSolidStadiumChair(
           faces,
-          floorCenter: Vec3(-37.4, 0.25, sz),
+          floorCenter: Vec3(xSeat, 0.25, sz),
           frontDir: const Vec3(1, 0, 0),
           rightDir: const Vec3(0, 0, -1),
-          seatColor: const Color(0xFFDC2626),
-          cushionColor: const Color(0xFF991B1B),
+          seatColor: dugoutTrim,
+          cushionColor: Color.lerp(dugoutTrim, const Color(0xFF0F172A), 0.32)!,
           shellColor: const Color(0xFF0F172A),
           rimHighlight: Colors.white70,
-          scale: 0.9,
+          scale: 0.85,
           includeArmrests: false,
           highDetail: false,
           lightDir: _sunDir,
@@ -2033,23 +2024,30 @@ class _CachedStadiumScene {
     return faces;
   }
 
-  static const List<({double x, double y, double z, double tx, double tz})>
-  _roofFloodlightRigs = [
-    // 4 inner-oculus corner canopy projector clusters
-    (x: -41.0, y: 23.2, z: -59.0, tx: -0.71, tz: 0.71),
-    (x: 41.0, y: 23.2, z: -59.0, tx: 0.71, tz: 0.71),
-    (x: -41.0, y: 23.2, z: 59.0, tx: -0.71, tz: -0.71),
-    (x: 41.0, y: 23.2, z: 59.0, tx: 0.71, tz: -0.71),
-    // 4 inner-fascia side canopy projector banks
-    (x: -41.6, y: 23.2, z: 0.0, tx: 0.0, tz: 1.0),
-    (x: 41.6, y: 23.2, z: 0.0, tx: 0.0, tz: 1.0),
-    (x: 0.0, y: 23.2, z: -59.6, tx: 1.0, tz: 0.0),
-    (x: 0.0, y: 23.2, z: 59.6, tx: 1.0, tz: 0.0),
-  ];
+  static List<({double x, double y, double z, double tx, double tz})>
+  floodlightRigsFor(StadiumArchitectureSpec spec) {
+    final double prox = spec.frontProximityOffset;
+    final double liftY = spec.threeTierBowl ? 2.4 : 0.0;
+    final double y = 23.2 + liftY;
+    final double ex = 41.0 + prox;
+    final double ez = 59.0 + prox;
+    return [
+      (x: -ex, y: y, z: -ez, tx: -0.71, tz: 0.71),
+      (x: ex, y: y, z: -ez, tx: 0.71, tz: 0.71),
+      (x: -ex, y: y, z: ez, tx: -0.71, tz: -0.71),
+      (x: ex, y: y, z: ez, tx: 0.71, tz: -0.71),
+      (x: -(41.6 + prox), y: y, z: 0.0, tx: 0.0, tz: 1.0),
+      (x: (41.6 + prox), y: y, z: 0.0, tx: 0.0, tz: 1.0),
+      (x: 0.0, y: y, z: -(59.6 + prox), tx: 1.0, tz: 0.0),
+      (x: 0.0, y: y, z: (59.6 + prox), tx: 1.0, tz: 0.0),
+    ];
+  }
 
-  /// Mounts architectural stadium floodlight pods flush beneath the inner roof catwalk rim
-  /// instead of detached poles jutting above the canopy.
-  static List<SolidFace3D> _buildFloodlightFaces({required bool isDaylight}) {
+  /// Mounts architectural stadium floodlight pods flush beneath the inner roof catwalk rim.
+  static List<SolidFace3D> _buildFloodlightFaces({
+    required StadiumArchitectureSpec spec,
+    required bool isDaylight,
+  }) {
     final housingSide = isDaylight
         ? const Color(0xFF475569)
         : const Color(0xFF1E293B);
@@ -2059,10 +2057,10 @@ class _CachedStadiumScene {
     final emitterCol = isDaylight ? const Color(0xFFE2E8F0) : Colors.white;
     final emitterTrim = isDaylight
         ? const Color(0xFF64748B).withValues(alpha: 0.55)
-        : const Color(0xFF38BDF8).withValues(alpha: 0.8);
+        : spec.exteriorLedBands.last.withValues(alpha: 0.8);
 
     final faces = <SolidFace3D>[];
-    for (final rig in _roofFloodlightRigs) {
+    for (final rig in floodlightRigsFor(spec)) {
       final horizLen = math.sqrt(rig.x * rig.x + rig.z * rig.z);
       final inX = -rig.x / horizLen;
       final inZ = -rig.z / horizLen;
@@ -2071,7 +2069,6 @@ class _CachedStadiumScene {
       final pFront = Vec3(rig.x + inX * 0.35, rig.y - 0.45, rig.z + inZ * 0.35);
       final tangent = Vec3(rig.tx * 2.4, 0.0, rig.tz * 2.4);
 
-      // Slung steel cradle anchored smoothly underneath the roof rim (strictly y <= 23.85)
       appendSolidPrism(
         faces,
         bottom: [
@@ -2093,7 +2090,6 @@ class _CachedStadiumScene {
         lightDir: _sunDir,
       );
 
-      // Pitch-facing multi-bank LED emitter glass face
       faces.add(
         SolidFace3D(
           vertices: [
@@ -2112,34 +2108,33 @@ class _CachedStadiumScene {
   }
 
   static List<SolidFace3D> _buildSurroundingFaces({
+    required StadiumArchitectureSpec spec,
     required StandSide standSide,
     required bool isDaylight,
   }) {
     final faces = <SolidFace3D>[];
 
-    final lowerSeatCol = isDaylight
-        ? const Color(0xFF2563EB)
-        : const Color(0xFF1E3A8A);
-    final upperSeatCol = isDaylight
-        ? const Color(0xFF3B82F6)
-        : const Color(0xFF1D4ED8);
     final concreteCol = isDaylight
         ? const Color(0xFF64748B)
         : const Color(0xFF172033);
     final wallCol = isDaylight
         ? const Color(0xFF475569)
         : const Color(0xFF0F172A);
-    final roofTopCol = isDaylight
-        ? const Color(0xFF475569)
-        : const Color(0xFF1E293B);
-    final roofSideCol = isDaylight
-        ? const Color(0xFF64748B)
-        : const Color(0xFF334155);
+    final roofTopCol = isDaylight ? spec.roofDayA : spec.roofNightA;
+    final roofSideCol = isDaylight ? spec.roofDayB : spec.roofNightB;
 
-    const adColors = [Color(0xFF0EA5E9), Color(0xFF10B981), Color(0xFFF59E0B)];
+    final prox = spec.frontProximityOffset;
+    final double adX = spec.hasRunningTrack ? 38.0 : 35.15;
+    final double adZ = spec.hasRunningTrack ? 56.0 : 53.75;
+    final adColors = [
+      spec.mezzanineAccentColor,
+      spec.exteriorLedBands[1],
+      const Color(0xFFF59E0B),
+    ];
+
     for (int i = 0; i < 6; i++) {
-      final x0 = -38.0 + (76.0 / 6) * i;
-      final x1 = -38.0 + (76.0 / 6) * (i + 1);
+      final x0 = -adX + (adX * 2 / 6) * i;
+      final x1 = -adX + (adX * 2 / 6) * (i + 1);
       final col = adColors[i % adColors.length];
       appendSolidBox(
         faces,
@@ -2147,8 +2142,8 @@ class _CachedStadiumScene {
         maxX: x1,
         minY: 0,
         maxY: 1.15,
-        minZ: -56.6,
-        maxZ: -56.0,
+        minZ: -(adZ + 0.55),
+        maxZ: -adZ,
         topColor: const Color(0xFF0F172A),
         sideColor: col,
         lightDir: _sunDir,
@@ -2159,33 +2154,37 @@ class _CachedStadiumScene {
         maxX: x1,
         minY: 0,
         maxY: 1.15,
-        minZ: 56.0,
-        maxZ: 56.6,
+        minZ: adZ,
+        maxZ: adZ + 0.55,
         topColor: const Color(0xFF0F172A),
         sideColor: col,
         lightDir: _sunDir,
       );
     }
     for (int i = 0; i < 8; i++) {
-      final z0 = -56.0 + (112.0 / 8) * i;
-      final z1 = -56.0 + (112.0 / 8) * (i + 1);
+      final z0 = -adZ + (adZ * 2 / 8) * i;
+      final z1 = -adZ + (adZ * 2 / 8) * (i + 1);
       final col = adColors[(i + 1) % adColors.length];
+      // Leave touchline gap near west midfield for dugouts when football-specific (JIS)
+      final bool isDugoutSlot = !spec.hasRunningTrack && i >= 2 && i <= 5;
+      if (!isDugoutSlot) {
+        appendSolidBox(
+          faces,
+          minX: -(adX + 0.55),
+          maxX: -adX,
+          minY: 0,
+          maxY: 1.15,
+          minZ: z0,
+          maxZ: z1,
+          topColor: const Color(0xFF0F172A),
+          sideColor: col,
+          lightDir: _sunDir,
+        );
+      }
       appendSolidBox(
         faces,
-        minX: -38.6,
-        maxX: -38.0,
-        minY: 0,
-        maxY: 1.15,
-        minZ: z0,
-        maxZ: z1,
-        topColor: const Color(0xFF0F172A),
-        sideColor: col,
-        lightDir: _sunDir,
-      );
-      appendSolidBox(
-        faces,
-        minX: 38.0,
-        maxX: 38.6,
+        minX: adX,
+        maxX: adX + 0.55,
         minY: 0,
         maxY: 1.15,
         minZ: z0,
@@ -2195,6 +2194,11 @@ class _CachedStadiumScene {
         lightDir: _sunDir,
       );
     }
+
+    final int tierCount = spec.threeTierBowl ? 3 : 2;
+    final double xBaseStart = 40.0 + prox;
+    final double zBaseStart = 58.5 + prox;
+    final double roofLiftY = spec.threeTierBowl ? 2.6 : 0.0;
 
     void addSteppedStand({
       required bool isXSide,
@@ -2203,11 +2207,19 @@ class _CachedStadiumScene {
     }) {
       if (!skipSeats) {
         const stepsPerTier = 3;
-        for (int tier = 0; tier < 2; tier++) {
-          final baseH = tier == 0 ? 2.2 : 12.2;
-          final tierH = tier == 0 ? 9.4 : 10.2;
-          final fStart = tier == 0 ? 0.0 : 0.52;
-          final fEnd = tier == 0 ? 0.48 : 1.0;
+        for (int tier = 0; tier < tierCount; tier++) {
+          final double baseH = tier == 0
+              ? 2.2
+              : (spec.threeTierBowl ? (tier == 1 ? 10.2 : 18.6) : 12.2);
+          final double tierH = spec.threeTierBowl
+              ? (tier == 0 ? 7.4 : (tier == 1 ? 7.6 : 7.8))
+              : (tier == 0 ? 9.4 : 10.2);
+          final double fStart = spec.threeTierBowl
+              ? (tier == 0 ? 0.0 : (tier == 1 ? 0.36 : 0.70))
+              : (tier == 0 ? 0.0 : 0.52);
+          final double fEnd = spec.threeTierBowl
+              ? (tier == 0 ? 0.34 : (tier == 1 ? 0.67 : 1.0))
+              : (tier == 0 ? 0.48 : 1.0);
 
           for (int s = 0; s < stepsPerTier; s++) {
             final f0 = fStart + (fEnd - fStart) * (s / stepsPerTier);
@@ -2217,90 +2229,113 @@ class _CachedStadiumScene {
                 ? 0.0
                 : baseH + tierH * (s / stepsPerTier) - 1.5;
 
-            if (isXSide) {
-              final x0 = sign * (40.0 + f0 * 26.0);
-              final x1 = sign * (40.0 + f1 * 26.0);
-              final z0 = -(56.0 + f0 * 6.0);
-              final z1 = 56.0 + f0 * 6.0;
-              final z0Out = -(56.0 + f1 * 6.0);
-              final z1Out = 56.0 + f1 * 6.0;
-              appendSolidPrism(
-                faces,
-                bottom: [
-                  Vec3(x0, yBot, z0),
-                  Vec3(x0, yBot, z1),
-                  Vec3(x1, yBot, z1Out),
-                  Vec3(x1, yBot, z0Out),
-                ],
-                top: [
-                  Vec3(x0, yTop, z0),
-                  Vec3(x0, yTop, z1),
-                  Vec3(x1, yTop, z1Out),
-                  Vec3(x1, yTop, z0Out),
-                ],
-                topColor: tier == 0 ? lowerSeatCol : upperSeatCol,
-                sideColor: concreteCol,
-                topStroke: Colors.white.withValues(alpha: 0.14),
-                lightDir: _sunDir,
+            const blockSegs = 4;
+            for (int blk = 0; blk < blockSegs; blk++) {
+              final double bT0 = blk / blockSegs;
+              final double bT1 = (blk + 1) / blockSegs;
+              final seatCol = spec.seatMosaicColor(
+                segmentIndex: blk + (isXSide ? 0 : 2) + (sign > 0 ? 1 : 0),
+                stepIndex: s + tier,
+                isDaylight: isDaylight,
               );
-            } else {
-              final z0 = sign * (58.5 + f0 * 24.5);
-              final z1 = sign * (58.5 + f1 * 24.5);
-              final x0 = -(38.0 + f0 * 7.0);
-              final x1 = 38.0 + f0 * 7.0;
-              final x0Out = -(38.0 + f1 * 7.0);
-              final x1Out = 38.0 + f1 * 7.0;
-              appendSolidPrism(
-                faces,
-                bottom: [
-                  Vec3(x0, yBot, z0),
-                  Vec3(x1, yBot, z0),
-                  Vec3(x1Out, yBot, z1),
-                  Vec3(x0Out, yBot, z1),
-                ],
-                top: [
-                  Vec3(x0, yTop, z0),
-                  Vec3(x1, yTop, z0),
-                  Vec3(x1Out, yTop, z1),
-                  Vec3(x0Out, yTop, z1),
-                ],
-                topColor: tier == 0 ? lowerSeatCol : upperSeatCol,
-                sideColor: concreteCol,
-                topStroke: Colors.white.withValues(alpha: 0.14),
-                lightDir: _sunDir,
-              );
+
+              if (isXSide) {
+                final x0 = sign * (xBaseStart + f0 * 26.0);
+                final x1 = sign * (xBaseStart + f1 * 26.0);
+                final spanIn = 56.0 + f0 * 6.0;
+                final spanOut = 56.0 + f1 * 6.0;
+                final z0 = -spanIn + spanIn * 2 * bT0;
+                final z1 = -spanIn + spanIn * 2 * bT1;
+                final z0Out = -spanOut + spanOut * 2 * bT0;
+                final z1Out = -spanOut + spanOut * 2 * bT1;
+                appendSolidPrism(
+                  faces,
+                  bottom: [
+                    Vec3(x0, yBot, z0),
+                    Vec3(x0, yBot, z1),
+                    Vec3(x1, yBot, z1Out),
+                    Vec3(x1, yBot, z0Out),
+                  ],
+                  top: [
+                    Vec3(x0, yTop, z0),
+                    Vec3(x0, yTop, z1),
+                    Vec3(x1, yTop, z1Out),
+                    Vec3(x1, yTop, z0Out),
+                  ],
+                  topColor: seatCol,
+                  sideColor: concreteCol,
+                  topStroke: Colors.white.withValues(alpha: 0.14),
+                  lightDir: _sunDir,
+                );
+              } else {
+                final z0 = sign * (zBaseStart + f0 * 24.5);
+                final z1 = sign * (zBaseStart + f1 * 24.5);
+                final spanIn = 38.0 + f0 * 7.0;
+                final spanOut = 38.0 + f1 * 7.0;
+                final x0 = -spanIn + spanIn * 2 * bT0;
+                final x1 = -spanIn + spanIn * 2 * bT1;
+                final x0Out = -spanOut + spanOut * 2 * bT0;
+                final x1Out = -spanOut + spanOut * 2 * bT1;
+                appendSolidPrism(
+                  faces,
+                  bottom: [
+                    Vec3(x0, yBot, z0),
+                    Vec3(x1, yBot, z0),
+                    Vec3(x1Out, yBot, z1),
+                    Vec3(x0Out, yBot, z1),
+                  ],
+                  top: [
+                    Vec3(x0, yTop, z0),
+                    Vec3(x1, yTop, z0),
+                    Vec3(x1Out, yTop, z1),
+                    Vec3(x0Out, yTop, z1),
+                  ],
+                  topColor: seatCol,
+                  sideColor: concreteCol,
+                  topStroke: Colors.white.withValues(alpha: 0.14),
+                  lightDir: _sunDir,
+                );
+              }
             }
           }
 
-          if (tier == 0) {
+          if (tier < tierCount - 1) {
+            final double fBand0 = spec.threeTierBowl
+                ? (tier == 0 ? 0.34 : 0.67)
+                : 0.48;
+            final double fBand1 = spec.threeTierBowl
+                ? (tier == 0 ? 0.36 : 0.70)
+                : 0.52;
+            final double bandY0 = baseH + tierH - 0.2;
+            final double bandY1 = bandY0 + 1.25;
             if (isXSide) {
-              final xm0 = sign * (40.0 + 0.48 * 26.0);
-              final xm1 = sign * (40.0 + 0.52 * 26.0);
+              final xm0 = sign * (xBaseStart + fBand0 * 26.0);
+              final xm1 = sign * (xBaseStart + fBand1 * 26.0);
               appendSolidBox(
                 faces,
                 minX: math.min(xm0, xm1),
                 maxX: math.max(xm0, xm1),
-                minY: 11.4,
-                maxY: 12.8,
+                minY: bandY0,
+                maxY: bandY1,
                 minZ: -58.8,
                 maxZ: 58.8,
-                topColor: const Color(0xFF38BDF8),
-                sideColor: const Color(0xFF0284C7),
+                topColor: spec.exteriorLedBands.last,
+                sideColor: spec.mezzanineAccentColor,
                 lightDir: _sunDir,
               );
             } else {
-              final zm0 = sign * (58.5 + 0.48 * 24.5);
-              final zm1 = sign * (58.5 + 0.52 * 24.5);
+              final zm0 = sign * (zBaseStart + fBand0 * 24.5);
+              final zm1 = sign * (zBaseStart + fBand1 * 24.5);
               appendSolidBox(
                 faces,
                 minX: -41.5,
                 maxX: 41.5,
-                minY: 11.4,
-                maxY: 12.8,
+                minY: bandY0,
+                maxY: bandY1,
                 minZ: math.min(zm0, zm1),
                 maxZ: math.max(zm0, zm1),
-                topColor: const Color(0xFF38BDF8),
-                sideColor: const Color(0xFF0284C7),
+                topColor: spec.exteriorLedBands.last,
+                sideColor: spec.mezzanineAccentColor,
                 lightDir: _sunDir,
               );
             }
@@ -2308,15 +2343,17 @@ class _CachedStadiumScene {
         }
       }
 
+      final double wallTopY = 25.0 + roofLiftY;
+      final double gblaEndDrop = spec.saddleRoofEnds && !isXSide ? -1.4 : 0.0;
       if (isXSide) {
-        final xBackIn = sign * 65.5;
-        final xBackOut = sign * 67.2;
+        final xBackIn = sign * (65.5 + prox);
+        final xBackOut = sign * (67.2 + prox);
         appendSolidBox(
           faces,
           minX: math.min(xBackIn, xBackOut),
           maxX: math.max(xBackIn, xBackOut),
           minY: 0,
-          maxY: 25.0,
+          maxY: wallTopY,
           minZ: -63,
           maxZ: 63,
           topColor: wallCol,
@@ -2326,16 +2363,16 @@ class _CachedStadiumScene {
         appendSolidPrism(
           faces,
           bottom: [
-            Vec3(sign * 42, 24.0, -58),
-            Vec3(sign * 42, 24.0, 58),
-            Vec3(sign * 68, 25.2, 64),
-            Vec3(sign * 68, 25.2, -64),
+            Vec3(sign * (42 + prox), 24.0 + roofLiftY, -58 - prox),
+            Vec3(sign * (42 + prox), 24.0 + roofLiftY, 58 + prox),
+            Vec3(sign * (68 + prox), 25.2 + roofLiftY, 64),
+            Vec3(sign * (68 + prox), 25.2 + roofLiftY, -64),
           ],
           top: [
-            Vec3(sign * 42, 25.6, -58),
-            Vec3(sign * 42, 25.6, 58),
-            Vec3(sign * 68, 27.0, 64),
-            Vec3(sign * 68, 27.0, -64),
+            Vec3(sign * (42 + prox), 25.6 + roofLiftY, -58 - prox),
+            Vec3(sign * (42 + prox), 25.6 + roofLiftY, 58 + prox),
+            Vec3(sign * (68 + prox), 27.0 + roofLiftY, 64),
+            Vec3(sign * (68 + prox), 27.0 + roofLiftY, -64),
           ],
           topColor: roofTopCol,
           sideColor: roofSideCol,
@@ -2345,14 +2382,14 @@ class _CachedStadiumScene {
           lightDir: _sunDir,
         );
       } else {
-        final zBackIn = sign * 82.5;
-        final zBackOut = sign * 84.2;
+        final zBackIn = sign * (82.5 + prox);
+        final zBackOut = sign * (84.2 + prox);
         appendSolidBox(
           faces,
           minX: -46,
           maxX: 46,
           minY: 0,
-          maxY: 25.0,
+          maxY: wallTopY + gblaEndDrop,
           minZ: math.min(zBackIn, zBackOut),
           maxZ: math.max(zBackIn, zBackOut),
           topColor: wallCol,
@@ -2362,16 +2399,24 @@ class _CachedStadiumScene {
         appendSolidPrism(
           faces,
           bottom: [
-            Vec3(-40, 24.0, sign * 60),
-            Vec3(40, 24.0, sign * 60),
-            Vec3(47, 25.2, sign * 85),
-            Vec3(-47, 25.2, sign * 85),
+            Vec3(
+              -40 - prox,
+              24.0 + roofLiftY + gblaEndDrop,
+              sign * (60 + prox),
+            ),
+            Vec3(40 + prox, 24.0 + roofLiftY + gblaEndDrop, sign * (60 + prox)),
+            Vec3(47, 25.2 + roofLiftY + gblaEndDrop, sign * (85 + prox)),
+            Vec3(-47, 25.2 + roofLiftY + gblaEndDrop, sign * (85 + prox)),
           ],
           top: [
-            Vec3(-40, 25.6, sign * 60),
-            Vec3(40, 25.6, sign * 60),
-            Vec3(47, 27.0, sign * 85),
-            Vec3(-47, 27.0, sign * 85),
+            Vec3(
+              -40 - prox,
+              25.6 + roofLiftY + gblaEndDrop,
+              sign * (60 + prox),
+            ),
+            Vec3(40 + prox, 25.6 + roofLiftY + gblaEndDrop, sign * (60 + prox)),
+            Vec3(47, 27.0 + roofLiftY + gblaEndDrop, sign * (85 + prox)),
+            Vec3(-47, 27.0 + roofLiftY + gblaEndDrop, sign * (85 + prox)),
           ],
           topColor: roofTopCol,
           sideColor: roofSideCol,
@@ -2408,11 +2453,19 @@ class _CachedStadiumScene {
     for (final sx in [-1.0, 1.0]) {
       for (final sz in [-1.0, 1.0]) {
         const stepsPerTier = 3;
-        for (int tier = 0; tier < 2; tier++) {
-          final baseH = tier == 0 ? 2.2 : 12.2;
-          final tierH = tier == 0 ? 9.4 : 10.2;
-          final fStart = tier == 0 ? 0.0 : 0.52;
-          final fEnd = tier == 0 ? 0.48 : 1.0;
+        for (int tier = 0; tier < tierCount; tier++) {
+          final double baseH = tier == 0
+              ? 2.2
+              : (spec.threeTierBowl ? (tier == 1 ? 10.2 : 18.6) : 12.2);
+          final double tierH = spec.threeTierBowl
+              ? (tier == 0 ? 7.4 : (tier == 1 ? 7.6 : 7.8))
+              : (tier == 0 ? 9.4 : 10.2);
+          final double fStart = spec.threeTierBowl
+              ? (tier == 0 ? 0.0 : (tier == 1 ? 0.36 : 0.70))
+              : (tier == 0 ? 0.0 : 0.52);
+          final double fEnd = spec.threeTierBowl
+              ? (tier == 0 ? 0.34 : (tier == 1 ? 0.67 : 1.0))
+              : (tier == 0 ? 0.48 : 1.0);
 
           for (int s = 0; s < stepsPerTier; s++) {
             final f0 = fStart + (fEnd - fStart) * (s / stepsPerTier);
@@ -2422,14 +2475,20 @@ class _CachedStadiumScene {
                 ? 0.0
                 : baseH + tierH * (s / stepsPerTier) - 1.5;
 
-            final xA0 = sx * (40.0 + f0 * 26.0);
+            final xA0 = sx * (xBaseStart + f0 * 26.0);
             final zA0 = sz * (56.0 + f0 * 6.0);
             final xB0 = sx * (38.0 + f0 * 7.0);
-            final zB0 = sz * (58.5 + f0 * 24.5);
-            final xA1 = sx * (40.0 + f1 * 26.0);
+            final zB0 = sz * (zBaseStart + f0 * 24.5);
+            final xA1 = sx * (xBaseStart + f1 * 26.0);
             final zA1 = sz * (56.0 + f1 * 6.0);
             final xB1 = sx * (38.0 + f1 * 7.0);
-            final zB1 = sz * (58.5 + f1 * 24.5);
+            final zB1 = sz * (zBaseStart + f1 * 24.5);
+
+            final cornerSeatCol = spec.seatMosaicColor(
+              segmentIndex: (sx > 0 ? 1 : 0) + (sz > 0 ? 2 : 0),
+              stepIndex: s + tier,
+              isDaylight: isDaylight,
+            );
 
             appendSolidPrism(
               faces,
@@ -2445,7 +2504,7 @@ class _CachedStadiumScene {
                 Vec3(xB1, yTop, zB1),
                 Vec3(xA1, yTop, zA1),
               ],
-              topColor: tier == 0 ? lowerSeatCol : upperSeatCol,
+              topColor: cornerSeatCol,
               sideColor: concreteCol,
               topStroke: Colors.white.withValues(alpha: 0.12),
               lightDir: _sunDir,
@@ -2453,14 +2512,14 @@ class _CachedStadiumScene {
           }
 
           if (tier == 0) {
-            final mxA0 = sx * (40.0 + 0.48 * 26.0);
+            final mxA0 = sx * (xBaseStart + 0.48 * 26.0);
             final mzA0 = sz * (56.0 + 0.48 * 6.0);
             final mxB0 = sx * (38.0 + 0.48 * 7.0);
-            final mzB0 = sz * (58.5 + 0.48 * 24.5);
-            final mxA1 = sx * (40.0 + 0.52 * 26.0);
+            final mzB0 = sz * (zBaseStart + 0.48 * 24.5);
+            final mxA1 = sx * (xBaseStart + 0.52 * 26.0);
             final mzA1 = sz * (56.0 + 0.52 * 6.0);
             final mxB1 = sx * (38.0 + 0.52 * 7.0);
-            final mzB1 = sz * (58.5 + 0.52 * 24.5);
+            final mzB1 = sz * (zBaseStart + 0.52 * 24.5);
             appendSolidPrism(
               faces,
               bottom: [
@@ -2475,8 +2534,8 @@ class _CachedStadiumScene {
                 Vec3(mxB1, 12.8, mzB1),
                 Vec3(mxA1, 12.8, mzA1),
               ],
-              topColor: const Color(0xFF38BDF8),
-              sideColor: const Color(0xFF0284C7),
+              topColor: spec.exteriorLedBands.last,
+              sideColor: spec.mezzanineAccentColor,
               lightDir: _sunDir,
             );
           }
@@ -2486,16 +2545,16 @@ class _CachedStadiumScene {
         appendSolidPrism(
           faces,
           bottom: [
-            Vec3(sx * 65.5, 0.0, sz * 62.0),
-            Vec3(sx * 45.0, 0.0, sz * 82.5),
-            Vec3(sx * 46.5, 0.0, sz * 84.0),
-            Vec3(sx * 67.2, 0.0, sz * 63.2),
+            Vec3(sx * (65.5 + prox), 0.0, sz * 62.0),
+            Vec3(sx * 45.0, 0.0, sz * (82.5 + prox)),
+            Vec3(sx * 46.5, 0.0, sz * (84.0 + prox)),
+            Vec3(sx * (67.2 + prox), 0.0, sz * 63.2),
           ],
           top: [
-            Vec3(sx * 65.5, 25.0, sz * 62.0),
-            Vec3(sx * 45.0, 25.0, sz * 82.5),
-            Vec3(sx * 46.5, 25.0, sz * 84.0),
-            Vec3(sx * 67.2, 25.0, sz * 63.2),
+            Vec3(sx * (65.5 + prox), 25.0 + roofLiftY, sz * 62.0),
+            Vec3(sx * 45.0, 25.0 + roofLiftY, sz * (82.5 + prox)),
+            Vec3(sx * 46.5, 25.0 + roofLiftY, sz * (84.0 + prox)),
+            Vec3(sx * (67.2 + prox), 25.0 + roofLiftY, sz * 63.2),
           ],
           topColor: wallCol,
           sideColor: wallCol,
@@ -2505,16 +2564,16 @@ class _CachedStadiumScene {
         appendSolidPrism(
           faces,
           bottom: [
-            Vec3(sx * 40, 24.0, sz * 60),
-            Vec3(sx * 42, 24.0, sz * 58),
-            Vec3(sx * 68, 25.2, sz * 64),
-            Vec3(sx * 47, 25.2, sz * 85),
+            Vec3(sx * (40 + prox), 24.0 + roofLiftY, sz * (60 + prox)),
+            Vec3(sx * (42 + prox), 24.0 + roofLiftY, sz * (58 + prox)),
+            Vec3(sx * (68 + prox), 25.2 + roofLiftY, sz * 64),
+            Vec3(sx * 47, 25.2 + roofLiftY, sz * (85 + prox)),
           ],
           top: [
-            Vec3(sx * 40, 25.6, sz * 60),
-            Vec3(sx * 42, 25.6, sz * 58),
-            Vec3(sx * 68, 27.0, sz * 64),
-            Vec3(sx * 47, 27.0, sz * 85),
+            Vec3(sx * (40 + prox), 25.6 + roofLiftY, sz * (60 + prox)),
+            Vec3(sx * (42 + prox), 25.6 + roofLiftY, sz * (58 + prox)),
+            Vec3(sx * (68 + prox), 27.0 + roofLiftY, sz * 64),
+            Vec3(sx * 47, 27.0 + roofLiftY, sz * (85 + prox)),
           ],
           topColor: roofTopCol,
           sideColor: roofSideCol,
@@ -2526,15 +2585,15 @@ class _CachedStadiumScene {
     }
 
     for (final zSign in [-1.0, 1.0]) {
-      final zFront = zSign * 78.6;
-      final zBack = zSign * 80.2;
+      final zFront = zSign * (78.6 + prox);
+      final zBack = zSign * (80.2 + prox);
       for (final px in [-9.0, 9.0]) {
         appendSolidBox(
           faces,
           minX: px - 0.8,
           maxX: px + 0.8,
-          minY: 16.0,
-          maxY: 20.0,
+          minY: 16.0 + roofLiftY * 0.5,
+          maxY: 20.0 + roofLiftY * 0.5,
           minZ: math.min(zFront, zBack),
           maxZ: math.max(zFront, zBack),
           topColor: const Color(0xFF475569),
@@ -2546,8 +2605,8 @@ class _CachedStadiumScene {
         faces,
         minX: -16.2,
         maxX: 16.2,
-        minY: 19.6,
-        maxY: 26.0,
+        minY: 19.6 + roofLiftY * 0.5,
+        maxY: 26.0 + roofLiftY * 0.5,
         minZ: math.min(zFront, zBack),
         maxZ: math.max(zFront, zBack),
         topColor: const Color(0xFF1E293B),
@@ -2555,6 +2614,31 @@ class _CachedStadiumScene {
         includeBottom: true,
         lightDir: _sunDir,
       );
+    }
+
+    // JIS Overhead Wide-Span Retractable Roof Steel Box Trusses visible when looking up
+    if (spec.hasRetractableTrussRoof) {
+      final girderTop = isDaylight
+          ? const Color(0xFFE2E8F0)
+          : const Color(0xFF334155);
+      final girderSide = isDaylight
+          ? const Color(0xFF64748B)
+          : const Color(0xFF1F2937);
+      for (final xPos in [-20.0, 20.0]) {
+        appendSolidBox(
+          faces,
+          minX: xPos - 1.2,
+          maxX: xPos + 1.2,
+          minY: 26.8,
+          maxY: 28.4,
+          minZ: -56.0,
+          maxZ: 56.0,
+          topColor: girderTop,
+          sideColor: girderSide,
+          includeBottom: true,
+          lightDir: _sunDir,
+        );
+      }
     }
 
     return faces;
@@ -2909,6 +2993,9 @@ class _StadiumPovPainter extends CustomPainter {
     }
   }
 
+  StadiumArchitectureSpec get _spec =>
+      StadiumArchitectureSpec.forStadium(match?.stadiumId);
+
   @override
   void paint(Canvas canvas, Size size) {
     if (size.isEmpty ||
@@ -2919,7 +3006,9 @@ class _StadiumPovPainter extends CustomPainter {
     }
     _initFrameCamera(size);
 
+    final spec = _spec;
     final scene = _CachedStadiumScene.obtain(
+      stadiumId: spec.stadiumId,
       standSide: currentStandSide,
       currentSeat: currentSeat,
       eyePos: camPos,
@@ -2953,8 +3042,8 @@ class _StadiumPovPainter extends CustomPainter {
       _P3(-74, -0.2, 94),
     ], _fillPaint);
 
-    // 3. Red Tartan Running Track Oval + Green Infield Apron
-    _drawTrackOvalAndApron(canvas, size);
+    // 3. Running Track Oval (GBK Red / GBLA Blue) or Close Football-Only Apron (JIS)
+    _drawTrackOvalAndApron(canvas, size, spec);
 
     // 4. Pitch Grass Stripes (14 strips along Z)
     const strips = 14;
@@ -3001,7 +3090,7 @@ class _StadiumPovPainter extends CustomPainter {
 
     // 7. Cached Surrounding 360° Stadium Stands + Roof Trusses + Scoreboards
     _renderSolidFaces(canvas, scene.surroundingFaces, nearZ: 0.75);
-    _drawSurroundingDecor(canvas, size);
+    _drawSurroundingDecor(canvas, size, spec);
 
     // 8. Cached Team Dugouts along West Touchline
     _renderSolidFaces(canvas, scene.dugoutFaces, nearZ: 0.75);
@@ -3012,13 +3101,17 @@ class _StadiumPovPainter extends CustomPainter {
     _drawCornerFlags(canvas, size);
 
     // 10. Corner Floodlight Towers anchored above roof rim
-    _drawFloodlights(canvas, size, scene.floodlightFaces);
+    _drawFloodlights(canvas, size, scene.floodlightFaces, spec);
 
     // 11. Cached BSP-Ordered Current Tribune Concrete Tiers, Stairs, Glass & 3D Chairs
     _drawCachedCurrentStand(canvas, size, scene);
   }
 
-  void _drawTrackOvalAndApron(Canvas canvas, Size size) {
+  void _drawTrackOvalAndApron(
+    Canvas canvas,
+    Size size,
+    StadiumArchitectureSpec spec,
+  ) {
     List<_P3> chamferRect(double hx, double hz, double chamfer, double y) {
       return [
         _P3(-hx + chamfer, y, -hz),
@@ -3032,34 +3125,40 @@ class _StadiumPovPainter extends CustomPainter {
       ];
     }
 
-    // Brick-red tartan running track perimeter hugging the LED ad boards (±38 x ±56)
-    _fillPaint.color = isDaylight
-        ? const Color(0xFFB91C1C)
-        : const Color(0xFF7F1D1D);
-    _drawPoly(canvas, size, chamferRect(38.0, 56.0, 2.2, -0.05), _fillPaint);
+    if (spec.hasRunningTrack) {
+      // Stadium-specific tartan running track (Brick-Red GBK / Royal Blue GBLA)
+      _fillPaint.color = isDaylight ? spec.trackDayColor : spec.trackNightColor;
+      _drawPoly(canvas, size, chamferRect(38.0, 56.0, 2.2, -0.05), _fillPaint);
 
-    // Crisp white concentric running-track lane lines
-    final trackLanePaint = Paint()
-      ..color = Colors.white.withValues(alpha: isDaylight ? 0.55 : 0.35)
-      ..strokeWidth = 1.0;
-    for (final inset in [0.9, 1.8]) {
-      final pts = chamferRect(38.0 - inset, 56.0 - inset, 2.0, -0.04);
-      for (int i = 0; i < pts.length; i++) {
-        _drawLine3D(
-          canvas,
-          size,
-          pts[i],
-          pts[(i + 1) % pts.length],
-          trackLanePaint,
-        );
+      final trackLanePaint = Paint()
+        ..color = Colors.white.withValues(alpha: isDaylight ? 0.55 : 0.35)
+        ..strokeWidth = 1.0;
+      for (final inset in [0.9, 1.8]) {
+        final pts = chamferRect(38.0 - inset, 56.0 - inset, 2.0, -0.04);
+        for (int i = 0; i < pts.length; i++) {
+          _drawLine3D(
+            canvas,
+            size,
+            pts[i],
+            pts[(i + 1) % pts.length],
+            trackLanePaint,
+          );
+        }
       }
     }
 
-    // Inner deep green turf apron outside the mowed pitch (±34 x ±52.5)
+    // Inner deep green turf apron outside the mowed pitch
     _fillPaint.color = isDaylight
         ? const Color(0xFF15803D)
         : const Color(0xFF0B3B24);
-    _drawPoly(canvas, size, chamferRect(35.3, 53.6, 1.0, -0.025), _fillPaint);
+    final double apronHx = spec.hasRunningTrack ? 35.3 : 35.5;
+    final double apronHz = spec.hasRunningTrack ? 53.6 : 53.9;
+    _drawPoly(
+      canvas,
+      size,
+      chamferRect(apronHx, apronHz, 1.0, -0.025),
+      _fillPaint,
+    );
   }
 
   void _drawSkyStars(Canvas canvas, Size size) {
@@ -3345,7 +3444,15 @@ class _StadiumPovPainter extends CustomPainter {
     );
   }
 
-  void _drawSurroundingDecor(Canvas canvas, Size size) {
+  void _drawSurroundingDecor(
+    Canvas canvas,
+    Size size,
+    StadiumArchitectureSpec spec,
+  ) {
+    final double prox = spec.frontProximityOffset;
+    final double liftY = spec.threeTierBowl ? 2.6 : 0.0;
+    final double endDrop = spec.saddleRoofEnds ? -1.4 : 0.0;
+
     final trussPaint = Paint()
       ..color = (isDaylight ? const Color(0xFF94A3B8) : const Color(0xFF475569))
           .withValues(alpha: 0.4)
@@ -3355,15 +3462,15 @@ class _StadiumPovPainter extends CustomPainter {
       _drawLine3D(
         canvas,
         size,
-        _P3(x, 25.0, -84),
-        _P3(x * 0.9, 23.9, -60),
+        _P3(x, 25.0 + liftY + endDrop, -(84 + prox)),
+        _P3(x * 0.9, 23.9 + liftY + endDrop, -(60 + prox)),
         trussPaint,
       );
       _drawLine3D(
         canvas,
         size,
-        _P3(x, 25.0, 84),
-        _P3(x * 0.9, 23.9, 60),
+        _P3(x, 25.0 + liftY + endDrop, 84 + prox),
+        _P3(x * 0.9, 23.9 + liftY + endDrop, 60 + prox),
         trussPaint,
       );
     }
@@ -3372,64 +3479,80 @@ class _StadiumPovPainter extends CustomPainter {
       _drawLine3D(
         canvas,
         size,
-        _P3(-66, 25.0, z),
-        _P3(-42, 23.9, z * 0.9),
+        _P3(-(66 + prox), 25.0 + liftY, z),
+        _P3(-(42 + prox), 23.9 + liftY, z * 0.9),
         trussPaint,
       );
       _drawLine3D(
         canvas,
         size,
-        _P3(66, 25.0, z),
-        _P3(42, 23.9, z * 0.9),
+        _P3(66 + prox, 25.0 + liftY, z),
+        _P3(42 + prox, 23.9 + liftY, z * 0.9),
         trussPaint,
       );
     }
 
     final roofLedPaint = Paint()
-      ..color = const Color(
-        0xFFE0F2FE,
-      ).withValues(alpha: isDaylight ? 0.45 : 0.72)
+      ..color = spec.exteriorLedBands.last.withValues(
+        alpha: isDaylight ? 0.45 : 0.72,
+      )
       ..strokeWidth = 1.8;
     _drawLine3D(
       canvas,
       size,
-      const _P3(-40, 23.9, -60),
-      const _P3(40, 23.9, -60),
+      _P3(-(40 + prox), 23.9 + liftY + endDrop, -(60 + prox)),
+      _P3(40 + prox, 23.9 + liftY + endDrop, -(60 + prox)),
       roofLedPaint,
     );
     _drawLine3D(
       canvas,
       size,
-      const _P3(-40, 23.9, 60),
-      const _P3(40, 23.9, 60),
+      _P3(-(40 + prox), 23.9 + liftY + endDrop, 60 + prox),
+      _P3(40 + prox, 23.9 + liftY + endDrop, 60 + prox),
       roofLedPaint,
     );
     _drawLine3D(
       canvas,
       size,
-      const _P3(-42, 23.9, -58),
-      const _P3(-42, 23.9, 58),
+      _P3(-(42 + prox), 23.9 + liftY, -(58 + prox)),
+      _P3(-(42 + prox), 23.9 + liftY, 58 + prox),
       roofLedPaint,
     );
     _drawLine3D(
       canvas,
       size,
-      const _P3(42, 23.9, -58),
-      const _P3(42, 23.9, 58),
+      _P3(42 + prox, 23.9 + liftY, -(58 + prox)),
+      _P3(42 + prox, 23.9 + liftY, 58 + prox),
       roofLedPaint,
     );
 
-    _drawCrowdSpeckles(canvas, size);
-    _drawScoreboardScreen(canvas, size, insetZ: -78.4);
-    _drawScoreboardScreen(canvas, size, insetZ: 78.4);
+    _drawCrowdSpeckles(canvas, size, spec);
+    _drawScoreboardScreen(
+      canvas,
+      size,
+      insetZ: -(78.4 + prox),
+      yLift: liftY * 0.5,
+    );
+    _drawScoreboardScreen(
+      canvas,
+      size,
+      insetZ: 78.4 + prox,
+      yLift: liftY * 0.5,
+    );
   }
 
-  void _drawCrowdSpeckles(Canvas canvas, Size size) {
-    final redPaint = Paint()
-      ..color = const Color(0xFFEF4444).withValues(alpha: 0.55);
-    final whitePaint = Paint()..color = Colors.white.withValues(alpha: 0.45);
-    final goldPaint = Paint()
-      ..color = const Color(0xFFF59E0B).withValues(alpha: 0.45);
+  void _drawCrowdSpeckles(
+    Canvas canvas,
+    Size size,
+    StadiumArchitectureSpec spec,
+  ) {
+    final p0 = Paint()
+      ..color = spec.crowdSpeckleColors[0].withValues(alpha: 0.55);
+    final p1 = Paint()
+      ..color = spec.crowdSpeckleColors[1].withValues(alpha: 0.45);
+    final p2 = Paint()
+      ..color = spec.crowdSpeckleColors[2].withValues(alpha: 0.45);
+    final prox = spec.frontProximityOffset;
 
     void drawSpeckle(_P3 p, int seed) {
       final c = _toCameraSpace(p);
@@ -3438,20 +3561,18 @@ class _StadiumPovPainter extends CustomPainter {
       if (pt.dx < 0 || pt.dx > size.width || pt.dy < 0 || pt.dy > size.height) {
         return;
       }
-      final paint = seed % 5 == 0
-          ? goldPaint
-          : (seed % 2 == 0 ? redPaint : whitePaint);
+      final paint = seed % 5 == 0 ? p2 : (seed % 2 == 0 ? p0 : p1);
       canvas.drawCircle(pt, (75.0 / c.z).clamp(1.0, 2.2), paint);
     }
 
     for (int i = 0; i < 42; i++) {
       final t = (i % 7) / 7.0;
       final u = ((i * 19) % 100) / 100.0;
-      final y = 3.5 + t * 17.5;
-      drawSpeckle(_P3(-34 + u * 68, y, -60 - t * 20), i);
-      drawSpeckle(_P3(-34 + u * 68, y, 60 + t * 20), i + 1);
-      drawSpeckle(_P3(-42 - t * 20, y, -50 + u * 100), i + 2);
-      drawSpeckle(_P3(42 + t * 20, y, -50 + u * 100), i + 3);
+      final y = 3.5 + t * (spec.threeTierBowl ? 21.0 : 17.5);
+      drawSpeckle(_P3(-34 + u * 68, y, -(60 + prox) - t * 20), i);
+      drawSpeckle(_P3(-34 + u * 68, y, (60 + prox) + t * 20), i + 1);
+      drawSpeckle(_P3(-(42 + prox) - t * 20, y, -50 + u * 100), i + 2);
+      drawSpeckle(_P3((42 + prox) + t * 20, y, -50 + u * 100), i + 3);
     }
   }
 
@@ -3459,16 +3580,17 @@ class _StadiumPovPainter extends CustomPainter {
     Canvas canvas,
     Size size, {
     required double insetZ,
+    double yLift = 0.0,
   }) {
     _fillPaint.color = const Color(0xFF0369A1);
     _drawPoly(canvas, size, [
-      _P3(-15.2, 20.1, insetZ),
-      _P3(15.2, 20.1, insetZ),
-      _P3(15.2, 25.4, insetZ),
-      _P3(-15.2, 25.4, insetZ),
+      _P3(-15.2, 20.1 + yLift, insetZ),
+      _P3(15.2, 20.1 + yLift, insetZ),
+      _P3(15.2, 25.4 + yLift, insetZ),
+      _P3(-15.2, 25.4 + yLift, insetZ),
     ], _fillPaint);
 
-    final sbCam = _toCameraSpace(_P3(0, 22.8, insetZ));
+    final sbCam = _toCameraSpace(_P3(0, 22.8 + yLift, insetZ));
     if (sbCam.z > 6.0) {
       final sbPos = _projectCam(sbCam, size, _frameFocal);
       if (sbPos.dx > -60 &&
@@ -3587,7 +3709,7 @@ class _StadiumPovPainter extends CustomPainter {
               final tp = _CachedTextPainterPool.get(
                 '${item.seatNumber}',
                 (64.0 / z2).clamp(7.0, 13.0),
-                Colors.white.withValues(alpha: 0.94),
+                item.labelColor.withValues(alpha: 0.94),
                 FontWeight.w800,
               );
               tp.paint(
@@ -3657,12 +3779,13 @@ class _StadiumPovPainter extends CustomPainter {
     Canvas canvas,
     Size size,
     List<SolidFace3D> towerFaces,
+    StadiumArchitectureSpec spec,
   ) {
     _renderSolidFaces(canvas, towerFaces, nearZ: 0.75);
 
     if (isDaylight) return;
 
-    for (final rig in _CachedStadiumScene._roofFloodlightRigs) {
+    for (final rig in _CachedStadiumScene.floodlightRigsFor(spec)) {
       final horizLen = math.sqrt(rig.x * rig.x + rig.z * rig.z);
       final inX = -rig.x / horizLen;
       final inZ = -rig.z / horizLen;
@@ -3748,6 +3871,7 @@ class _StadiumPovPainter extends CustomPainter {
         oldDelegate.currentSeat.id != currentSeat.id ||
         oldDelegate.isDaylight != isDaylight ||
         oldDelegate.standSeats != standSeats ||
-        oldDelegate.poseListenable != poseListenable;
+        oldDelegate.poseListenable != poseListenable ||
+        (oldDelegate.match?.stadiumId ?? 'gbk') != (match?.stadiumId ?? 'gbk');
   }
 }

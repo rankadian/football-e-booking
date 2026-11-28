@@ -99,12 +99,15 @@ class _StadiumMeshCache {
   static const double _ringStartAngle = -math.pi / 4;
 
   List<_BakedFace> resolve({
+    required String stadiumId,
     required List<StadiumStand> stands,
     required String selectedStandId,
     required bool showPins,
     required bool showCityMap,
   }) {
-    final key = '$selectedStandId|$showPins|$showCityMap|${stands.length}';
+    final spec = StadiumArchitectureSpec.forStadium(stadiumId);
+    final key =
+        '${spec.stadiumId}|$selectedStandId|$showPins|$showCityMap|${stands.length}';
     if (_cacheKey == key && _faces.isNotEmpty) {
       return _faces;
     }
@@ -122,25 +125,30 @@ class _StadiumMeshCache {
 
     if (showCityMap) {
       final s0 = nightFaces.length;
-      _appendCityBlocksAndTrees(nightFaces, daylightFactor: 0.0);
-      _appendCityBlocksAndTrees(dayFaces, daylightFactor: 1.0);
+      _appendCityBlocksAndTrees(nightFaces, spec: spec, daylightFactor: 0.0);
+      _appendCityBlocksAndTrees(dayFaces, spec: spec, daylightFactor: 1.0);
       recordRange(s0, nightFaces.length, _FaceRole.structure);
     }
 
     final standMap = {for (final s in stands) s.side: s};
 
     final sStruct = nightFaces.length;
-    _appendOvalPodiumAndStairs(nightFaces, daylightFactor: 0.0);
-    _appendOvalPodiumAndStairs(dayFaces, daylightFactor: 1.0);
+    _appendOvalPodiumAndStairs(nightFaces, spec: spec, daylightFactor: 0.0);
+    _appendOvalPodiumAndStairs(dayFaces, spec: spec, daylightFactor: 1.0);
 
-    _appendPitchWallAndDugoutSolids(nightFaces, daylightFactor: 0.0);
-    _appendPitchWallAndDugoutSolids(dayFaces, daylightFactor: 1.0);
+    _appendPitchWallAndDugoutSolids(
+      nightFaces,
+      spec: spec,
+      daylightFactor: 0.0,
+    );
+    _appendPitchWallAndDugoutSolids(dayFaces, spec: spec, daylightFactor: 1.0);
 
     _appendOvalBowlAndFacade(
       nightFaces,
       standMap: standMap,
       selectedStandId: selectedStandId,
       showPins: showPins,
+      spec: spec,
       daylightFactor: 0.0,
     );
     _appendOvalBowlAndFacade(
@@ -148,31 +156,37 @@ class _StadiumMeshCache {
       standMap: standMap,
       selectedStandId: selectedStandId,
       showPins: showPins,
+      spec: spec,
       daylightFactor: 1.0,
     );
 
-    _appendGiantScoreboards(nightFaces, daylightFactor: 0.0);
-    _appendGiantScoreboards(dayFaces, daylightFactor: 1.0);
+    _appendGiantScoreboards(nightFaces, spec: spec, daylightFactor: 0.0);
+    _appendGiantScoreboards(dayFaces, spec: spec, daylightFactor: 1.0);
     recordRange(sStruct, nightFaces.length, _FaceRole.structure);
 
     final sField = nightFaces.length;
-    _appendFieldSurfaceSolids(nightFaces, daylightFactor: 0.0);
-    _appendFieldSurfaceSolids(dayFaces, daylightFactor: 1.0);
+    _appendFieldSurfaceSolids(nightFaces, spec: spec, daylightFactor: 0.0);
+    _appendFieldSurfaceSolids(dayFaces, spec: spec, daylightFactor: 1.0);
     recordRange(sField, nightFaces.length, _FaceRole.fieldDeck);
 
     final sLed = nightFaces.length;
-    _appendExteriorLedRibbons(nightFaces);
-    _appendExteriorLedRibbons(dayFaces);
+    _appendExteriorLedRibbons(nightFaces, spec: spec);
+    _appendExteriorLedRibbons(dayFaces, spec: spec);
     recordRange(sLed, nightFaces.length, _FaceRole.ledRibbon);
 
     final sRoofPods = nightFaces.length;
-    _appendRoofFloodlightPods(nightFaces, daylightFactor: 0.0);
-    _appendRoofFloodlightPods(dayFaces, daylightFactor: 1.0);
+    _appendRoofFloodlightPods(nightFaces, spec: spec, daylightFactor: 0.0);
+    _appendRoofFloodlightPods(dayFaces, spec: spec, daylightFactor: 1.0);
     recordRange(sRoofPods, nightFaces.length, _FaceRole.roofUnderPod);
 
     final sRoof = nightFaces.length;
-    _appendRoofRingSolids(nightFaces, standMap, daylightFactor: 0.0);
-    _appendRoofRingSolids(dayFaces, standMap, daylightFactor: 1.0);
+    _appendRoofRingSolids(
+      nightFaces,
+      standMap,
+      spec: spec,
+      daylightFactor: 0.0,
+    );
+    _appendRoofRingSolids(dayFaces, standMap, spec: spec, daylightFactor: 1.0);
     recordRange(sRoof, nightFaces.length, _FaceRole.roof);
 
     final baked = <_BakedFace>[];
@@ -253,11 +267,14 @@ class _StadiumMeshCache {
 
   static void _appendCityBlocksAndTrees(
     List<SolidFace3D> faces, {
+    required StadiumArchitectureSpec spec,
     required double daylightFactor,
   }) {
     final podiumTop = Color.lerp(
       const Color(0xFF182847),
-      const Color(0xFFE2D9C8),
+      spec.stadiumId == 'gbla'
+          ? const Color(0xFFD5E2D4)
+          : const Color(0xFFE2D9C8),
       daylightFactor,
     )!;
     final podiumSide = Color.lerp(
@@ -276,12 +293,12 @@ class _StadiumMeshCache {
       daylightFactor,
     )!;
     final accentCrown = Color.lerp(
-      const Color(0xFF38BDF8),
+      spec.plazaNightGlowColor,
       const Color(0xFF64748B),
       daylightFactor,
     )!;
     final strokeCol = Color.lerp(
-      const Color(0xFF38BDF8).withValues(alpha: 0.18),
+      spec.exteriorLedBands.last.withValues(alpha: 0.18),
       Colors.white.withValues(alpha: 0.30),
       daylightFactor,
     );
@@ -300,8 +317,13 @@ class _StadiumMeshCache {
       (x0: 52.0, x1: 112.0, z0: 164.0, z1: 204.0, h: 14.0, tiered: true),
     ];
 
-    for (final b in blocks) {
-      final podiumH = b.tiered ? b.h * 0.42 : b.h;
+    for (int idx = 0; idx < blocks.length; idx++) {
+      // Gedebage (GBLA) surrounds stay low-rise & green without heavy outer skyscrapers.
+      if (spec.skyscraperScale < 0.6 && idx.isEven) continue;
+      final b = blocks[idx];
+      final scaledH = b.h * spec.skyscraperScale;
+      final bool isTiered = b.tiered && spec.skyscraperScale > 0.65;
+      final podiumH = isTiered ? scaledH * 0.42 : scaledH;
       appendSolidBox(
         faces,
         minX: b.x0,
@@ -317,10 +339,10 @@ class _StadiumMeshCache {
         lightDir: _sunDir,
       );
 
-      if (b.tiered) {
+      if (isTiered) {
         final ix = (b.x1 - b.x0) * 0.16;
         final iz = (b.z1 - b.z0) * 0.16;
-        final topY = -4.2 + b.h;
+        final topY = -4.2 + scaledH;
         appendSolidBox(
           faces,
           minX: b.x0 + ix,
@@ -352,7 +374,7 @@ class _StadiumMeshCache {
       }
     }
 
-    // 3D Sculpted Park Trees lining the Senayan sports complex ring
+    // 3D Sculpted Park Trees lining the sports complex promenade
     final trunkCol = Color.lerp(
       const Color(0xFF1E293B),
       const Color(0xFF78350F),
@@ -369,22 +391,30 @@ class _StadiumMeshCache {
       daylightFactor,
     )!;
 
-    // Generate 16 trees evenly on the green park promenade between podium and ring road,
+    // Generate trees evenly on the green park promenade between podium and ring road,
     // skipping the 4 main pedestrian gate avenues.
     const double treeRx = 88.0;
     const double treeRz = 104.5;
     int treeIdx = 0;
     for (int seg = 0; seg < _ringSegments; seg++) {
       if (seg % 6 == 0) continue; // Keep North/South/East/West avenues open
-      // Pick 4 trees per quadrant (skipping indices divisible by 3 -> 16 trees total)
-      if (seg % 6 == 3) continue;
+      // Gedebage GBLA has lush full-ring parkland; urban stadiums leave breathing gaps.
+      if (spec.precinctGreeneryScale < 1.2 && seg % 6 == 3) continue;
       final angle =
           _ringStartAngle + (seg + 0.5) * (math.pi * 2 / _ringSegments);
       final c = math.cos(angle);
       final s = math.sin(angle);
-      final tx = (c >= 0 ? 1.0 : -1.0) * math.pow(c.abs(), 0.60) * treeRx;
-      final tz = (s >= 0 ? 1.0 : -1.0) * math.pow(s.abs(), 0.60) * treeRz;
-      final scale = 0.95 + (treeIdx % 3) * 0.12;
+      final tx =
+          (c >= 0 ? 1.0 : -1.0) *
+          math.pow(c.abs(), spec.facadeSquareness) *
+          treeRx;
+      final tz =
+          (s >= 0 ? 1.0 : -1.0) *
+          math.pow(s.abs(), spec.facadeSquareness) *
+          treeRz;
+      final scale =
+          (0.95 + (treeIdx % 3) * 0.12) *
+          (spec.precinctGreeneryScale > 1.1 ? 1.12 : 1.0);
       final r = 3.2 * scale;
       appendSolidBox(
         faces,
@@ -424,6 +454,7 @@ class _StadiumMeshCache {
 
   static void _appendOvalPodiumAndStairs(
     List<SolidFace3D> faces, {
+    required StadiumArchitectureSpec spec,
     required double daylightFactor,
   }) {
     final podiumDeck = Color.lerp(
@@ -437,7 +468,9 @@ class _StadiumMeshCache {
       daylightFactor * 0.78,
     )!;
     final stairColor = Color.lerp(
-      const Color(0xFF1E293B),
+      spec.stadiumId == 'gbla'
+          ? const Color(0xFF1E3A8A)
+          : const Color(0xFF1E293B),
       const Color(0xFFE2E8F0),
       daylightFactor * 0.8,
     )!;
@@ -446,13 +479,14 @@ class _StadiumMeshCache {
     const double baseRInZ = 88.5;
     const double podOutX = 79.5;
     const double podOutZ = 95.5;
+    final double sq = spec.facadeSquareness;
 
     for (int i = 0; i < _ringSegments; i++) {
       final n = (i + 1) % _ringSegments;
-      final inA = _ovalPt(i, baseRInX, baseRInZ, y: -1.4, squareness: 0.58);
-      final inB = _ovalPt(n, baseRInX, baseRInZ, y: -1.4, squareness: 0.58);
-      final outA = _ovalPt(i, podOutX, podOutZ, y: -1.4, squareness: 0.58);
-      final outB = _ovalPt(n, podOutX, podOutZ, y: -1.4, squareness: 0.58);
+      final inA = _ovalPt(i, baseRInX, baseRInZ, y: -1.4, squareness: sq);
+      final inB = _ovalPt(n, baseRInX, baseRInZ, y: -1.4, squareness: sq);
+      final outA = _ovalPt(i, podOutX, podOutZ, y: -1.4, squareness: sq);
+      final outB = _ovalPt(n, podOutX, podOutZ, y: -1.4, squareness: sq);
 
       final botA = Vec3(outA.x, -4.2, outA.z);
       final botB = Vec3(outB.x, -4.2, outB.z);
@@ -468,12 +502,65 @@ class _StadiumMeshCache {
         faces,
         [botA, botB, outB, outA],
         podiumWall,
-        strokeColor: const Color(0xFF38BDF8).withValues(alpha: 0.14),
+        strokeColor: spec.exteriorLedBands.last.withValues(alpha: 0.16),
         strokeWidth: 0.6,
       );
     }
 
-    // 4 Monumental Stepped Entrance Grand Staircases (North, South, West, East)
+    // 4 Entrance Approaches: Monumental sloped Pedestrian Ramps for JIS,
+    // Grand Stepped Staircases for GBK and GBLA.
+    if (spec.stadiumId == 'jis') {
+      for (final sx in [-1.0, 1.0]) {
+        final x0 = sx * 79.2;
+        final x1 = sx * 90.0;
+        appendSolidPrism(
+          faces,
+          bottom: [
+            Vec3(math.min(x0, x1), -4.2, -16.0),
+            Vec3(math.max(x0, x1), -4.2, -16.0),
+            Vec3(math.max(x0, x1), -4.2, 16.0),
+            Vec3(math.min(x0, x1), -4.2, 16.0),
+          ],
+          top: [
+            Vec3(x0, -1.4, -14.0),
+            Vec3(x1, -4.0, -14.0),
+            Vec3(x1, -4.0, 14.0),
+            Vec3(x0, -1.4, 14.0),
+          ],
+          topColor: stairColor,
+          sideColor: podiumWall,
+          topStroke: spec.mezzanineAccentColor.withValues(alpha: 0.45),
+          includeBottom: false,
+          lightDir: _sunDir,
+        );
+      }
+      for (final sz in [-1.0, 1.0]) {
+        final z0 = sz * 95.2;
+        final z1 = sz * 106.0;
+        appendSolidPrism(
+          faces,
+          bottom: [
+            Vec3(-16.0, -4.2, math.min(z0, z1)),
+            Vec3(16.0, -4.2, math.min(z0, z1)),
+            Vec3(16.0, -4.2, math.max(z0, z1)),
+            Vec3(-16.0, -4.2, math.max(z0, z1)),
+          ],
+          top: [
+            Vec3(-14.0, -1.4, z0),
+            Vec3(14.0, -1.4, z0),
+            Vec3(14.0, -4.0, z1),
+            Vec3(-14.0, -4.0, z1),
+          ],
+          topColor: stairColor,
+          sideColor: podiumWall,
+          topStroke: spec.mezzanineAccentColor.withValues(alpha: 0.45),
+          includeBottom: false,
+          lightDir: _sunDir,
+        );
+      }
+      return;
+    }
+
     for (int step = 0; step < 3; step++) {
       final yBot = -4.2;
       final yTop = -4.2 + (step + 1) * 0.92;
@@ -542,10 +629,11 @@ class _StadiumMeshCache {
     }
   }
 
-  /// Flat field deck faces (non-overlapping apron ring, tartan track, mowed turf tiles)
-  /// segmented into compact local quads so depth sorting never overlaps neighboring stands.
+  /// Flat field deck faces (non-overlapping apron ring, stadium-authentic track
+  /// or close football-only turf perimeter, and mowed turf tiles).
   static void _appendFieldSurfaceSolids(
     List<SolidFace3D> faces, {
+    required StadiumArchitectureSpec spec,
     required double daylightFactor,
   }) {
     final apronColor = Color.lerp(
@@ -554,26 +642,39 @@ class _StadiumMeshCache {
       daylightFactor * 0.72,
     )!;
     final trackColor = Color.lerp(
-      const Color(0xFF7F1D1D),
-      const Color(0xFFB91C1C),
+      spec.trackNightColor,
+      spec.trackDayColor,
       daylightFactor * 0.75,
     )!;
     final trackRimColor = Color.lerp(
-      const Color(0xFF991B1B),
-      const Color(0xFFDC2626),
+      spec.trackRimNightColor,
+      spec.trackRimDayColor,
       daylightFactor * 0.72,
     )!;
 
-    // 1. Non-overlapping green infield apron ring (between pitch boundary and oval track)
-    // and 2. Brick-red tartan athletic running track ring
+    // 1. Non-overlapping green infield apron ring + 2. Track (or close green apron for JIS)
+    final double apronOutX = spec.hasRunningTrack ? 39.8 : 35.8;
+    final double apronOutZ = spec.hasRunningTrack ? 59.2 : 53.6;
+    final double apronSq = spec.ovalSquareness;
+
     for (int i = 0; i < _ringSegments; i++) {
       final n = (i + 1) % _ringSegments;
       final pInA = _pitchBoundaryPt(i, 1.46);
       final pInB = _pitchBoundaryPt(n, 1.46);
-      final tInA = _ovalPt(i, 39.8, 59.2, y: 1.46, squareness: 0.56);
-      final tInB = _ovalPt(n, 39.8, 59.2, y: 1.46, squareness: 0.56);
-      final tOutA = _ovalPt(i, 45.4, 65.2, y: 1.45, squareness: 0.56);
-      final tOutB = _ovalPt(n, 45.4, 65.2, y: 1.45, squareness: 0.56);
+      final tInA = _ovalPt(
+        i,
+        apronOutX,
+        apronOutZ,
+        y: 1.46,
+        squareness: apronSq,
+      );
+      final tInB = _ovalPt(
+        n,
+        apronOutX,
+        apronOutZ,
+        y: 1.46,
+        squareness: apronSq,
+      );
 
       faces.add(
         SolidFace3D(
@@ -583,14 +684,31 @@ class _StadiumMeshCache {
           strokeWidth: 0.45,
         ),
       );
-      faces.add(
-        SolidFace3D(
-          vertices: [tInA, tInB, tOutB, tOutA],
-          color: i.isEven ? trackColor : trackRimColor,
-          strokeColor: Colors.white.withValues(alpha: 0.14),
-          strokeWidth: 0.4,
-        ),
-      );
+
+      if (spec.hasRunningTrack) {
+        final tOutA = _ovalPt(
+          i,
+          45.4,
+          65.2,
+          y: 1.45,
+          squareness: spec.ovalSquareness,
+        );
+        final tOutB = _ovalPt(
+          n,
+          45.4,
+          65.2,
+          y: 1.45,
+          squareness: spec.ovalSquareness,
+        );
+        faces.add(
+          SolidFace3D(
+            vertices: [tInA, tInB, tOutB, tOutA],
+            color: i.isEven ? trackColor : trackRimColor,
+            strokeColor: Colors.white.withValues(alpha: 0.14),
+            strokeWidth: 0.4,
+          ),
+        );
+      }
     }
 
     // 3. 14 Mowed Grass Pitch Stripes split into West/East halves for crisp local depth sort
@@ -629,6 +747,7 @@ class _StadiumMeshCache {
 
   static void _appendPitchWallAndDugoutSolids(
     List<SolidFace3D> faces, {
+    required StadiumArchitectureSpec spec,
     required double daylightFactor,
   }) {
     final wallRetaining = Color.lerp(
@@ -637,21 +756,39 @@ class _StadiumMeshCache {
       daylightFactor * 0.7,
     )!;
 
-    const adColors = [
-      Color(0xFF0EA5E9),
-      Color(0xFF10B981),
-      Color(0xFFEF4444),
-      Color(0xFFF59E0B),
+    final adColors = [
+      spec.mezzanineAccentColor,
+      spec.exteriorLedBands[1],
+      const Color(0xFF0EA5E9),
+      const Color(0xFFF59E0B),
     ];
+
+    final double wallRx = spec.hasRunningTrack ? 45.4 : 35.8;
+    final double wallRz = spec.hasRunningTrack ? 65.2 : 53.6;
+    final double deckRx = spec.hasRunningTrack ? 46.8 : 37.6;
+    final double deckRz = spec.hasRunningTrack ? 66.8 : 55.6;
+    final double wallSq = spec.ovalSquareness;
 
     for (int i = 0; i < _ringSegments; i++) {
       final n = (i + 1) % _ringSegments;
-      final tOutA = _ovalPt(i, 45.4, 65.2, y: 1.45, squareness: 0.56);
-      final tOutB = _ovalPt(n, 45.4, 65.2, y: 1.45, squareness: 0.56);
+      final tOutA = _ovalPt(i, wallRx, wallRz, y: 1.45, squareness: wallSq);
+      final tOutB = _ovalPt(n, wallRx, wallRz, y: 1.45, squareness: wallSq);
       final wallTopA = Vec3(tOutA.x, 2.75, tOutA.z);
       final wallTopB = Vec3(tOutB.x, 2.75, tOutB.z);
-      final deckEdgeA = _ovalPt(i, 46.8, 66.8, y: 2.75, squareness: 0.56);
-      final deckEdgeB = _ovalPt(n, 46.8, 66.8, y: 2.75, squareness: 0.56);
+      final deckEdgeA = _ovalPt(
+        i,
+        deckRx,
+        deckRz,
+        y: 2.75,
+        squareness: spec.ovalSquareness,
+      );
+      final deckEdgeB = _ovalPt(
+        n,
+        deckRx,
+        deckRz,
+        y: 2.75,
+        squareness: spec.ovalSquareness,
+      );
 
       _addShadedQuad(
         faces,
@@ -672,16 +809,18 @@ class _StadiumMeshCache {
     }
 
     // Twin Player Dugouts / Substitution Benches along West Touchline
+    final double dugoutMinX = spec.hasRunningTrack ? -34.2 : -33.0;
+    final double dugoutMaxX = spec.hasRunningTrack ? -31.8 : -30.8;
     for (final zMid in [-16.0, 16.0]) {
       appendSolidBox(
         faces,
-        minX: -34.2,
-        maxX: -31.8,
+        minX: dugoutMinX,
+        maxX: dugoutMaxX,
         minY: 1.48,
         maxY: 3.1,
         minZ: zMid - 4.4,
         maxZ: zMid + 4.4,
-        topColor: const Color(0xFF38BDF8),
+        topColor: spec.mezzanineAccentColor,
         sideColor: const Color(0xFF1E293B),
         topStroke: Colors.white.withValues(alpha: 0.45),
         includeBottom: false,
@@ -695,6 +834,7 @@ class _StadiumMeshCache {
     required Map<StandSide, StadiumStand> standMap,
     required String selectedStandId,
     required bool showPins,
+    required StadiumArchitectureSpec spec,
     required double daylightFactor,
   }) {
     final concreteColor = Color.lerp(
@@ -703,141 +843,267 @@ class _StadiumMeshCache {
       daylightFactor * 0.55,
     )!;
     final facadePanelA = Color.lerp(
-      const Color(0xFF1B2942),
-      const Color(0xFFC2C9D2),
+      spec.facadeNightA,
+      spec.facadeDayA,
       daylightFactor * 0.72,
     )!;
     final facadePanelB = Color.lerp(
-      const Color(0xFF142035),
-      const Color(0xFFAEB7C4),
+      spec.facadeNightB,
+      spec.facadeDayB,
       daylightFactor * 0.72,
     )!;
     final finCol = Color.lerp(
-      const Color(0xFF334155),
-      const Color(0xFFE2E8F0),
+      spec.finNightColor,
+      spec.finDayColor,
       daylightFactor * 0.80,
     )!;
     final skyboxGlass = Color.lerp(
-      const Color(0xFFF59E0B).withValues(alpha: 0.72),
+      spec.mezzanineAccentColor.withValues(alpha: 0.72),
       const Color(0xFF38BDF8).withValues(alpha: 0.82),
       daylightFactor,
     )!;
 
-    const double rxIn = 46.8;
-    const double rzIn = 66.8;
+    final double rxIn = spec.hasRunningTrack ? 46.8 : 37.6;
+    final double rzIn = spec.hasRunningTrack ? 66.8 : 55.6;
     const double rxOut = 73.5;
     const double rzOut = 89.5;
+    final double rimHeight = spec.threeTierBowl ? 29.2 : 27.6;
 
     for (int i = 0; i < _ringSegments; i++) {
       final n = (i + 1) % _ringSegments;
       final stand = standMap[_standSideForSegment(i)]!;
       final accent = stand.accentColor;
       final bool isHighlighted = stand.id == selectedStandId && showPins;
+      final bool isDay = daylightFactor > 0.5;
 
-      final lowerColor = isHighlighted
-          ? Color.lerp(accent, Colors.white, 0.10)!
-          : Color.lerp(const Color(0xFF1D4ED8), accent, 0.28)!;
-      final upperColor = isHighlighted
-          ? Color.lerp(accent, Colors.white, 0.20)!
-          : Color.lerp(const Color(0xFF2563EB), accent, 0.34)!;
-      final bandColor = isHighlighted ? Colors.white : accent;
+      Color seatToneForStep(int stepIdx) {
+        if (isHighlighted) {
+          return Color.lerp(accent, Colors.white, stepIdx * 0.08)!;
+        }
+        return spec.seatMosaicColor(
+          segmentIndex: i,
+          stepIndex: stepIdx,
+          isDaylight: isDay,
+        );
+      }
 
-      // Helper to sample radial point along segment angle with oval blending
+      final bandColor = isHighlighted
+          ? Colors.white
+          : spec.mezzanineAccentColor;
+
       Vec3 ringPt(int idx, double f, double y) {
         final rx = rxIn + (rxOut - rxIn) * f;
         final rz = rzIn + (rzOut - rzIn) * f;
-        final sq = 0.56 + 0.02 * f;
+        final sq =
+            spec.ovalSquareness +
+            (spec.facadeSquareness - spec.ovalSquareness) * f;
         return _ovalPt(idx, rx, rz, y: y, squareness: sq);
       }
 
-      // Lower bowl: 3 smooth stepped terraces
-      const int lowerSteps = 3;
-      for (int s = 0; s < lowerSteps; s++) {
-        final f0 = 0.0 + 0.45 * (s / lowerSteps);
-        final f1 = 0.0 + 0.45 * ((s + 1) / lowerSteps);
-        final yBot = s == 0 ? 2.75 : 2.75 + 9.8 * (s / lowerSteps);
-        final yTop = 2.75 + 9.8 * ((s + 1) / lowerSteps);
+      if (spec.threeTierBowl) {
+        // JIS Real-World 3-Tier Parabolic Bowl (Lower, Middle, Upper + Twin Concourses)
+        const lowerSteps = 3;
+        for (int s = 0; s < lowerSteps; s++) {
+          final f0 = 0.34 * (s / lowerSteps);
+          final f1 = 0.34 * ((s + 1) / lowerSteps);
+          final yBot = s == 0 ? 2.75 : 2.75 + 8.0 * (s / lowerSteps);
+          final yTop = 2.75 + 8.0 * ((s + 1) / lowerSteps);
+          _addShadedQuad(faces, [
+            ringPt(i, f0, yBot),
+            ringPt(n, f0, yBot),
+            ringPt(n, f0, yTop),
+            ringPt(i, f0, yTop),
+          ], concreteColor);
+          _addShadedQuad(
+            faces,
+            [
+              ringPt(i, f0, yTop),
+              ringPt(n, f0, yTop),
+              ringPt(n, f1, yTop),
+              ringPt(i, f1, yTop),
+            ],
+            seatToneForStep(s),
+            strokeColor: Colors.white.withValues(
+              alpha: isHighlighted ? 0.45 : 0.14,
+            ),
+            strokeWidth: isHighlighted ? 0.8 : 0.45,
+          );
+        }
 
-        final pA0Bot = ringPt(i, f0, yBot);
-        final pB0Bot = ringPt(n, f0, yBot);
-        final pA0Top = ringPt(i, f0, yTop);
-        final pB0Top = ringPt(n, f0, yTop);
-        final pA1Top = ringPt(i, f1, yTop);
-        final pB1Top = ringPt(n, f1, yTop);
-
-        // Front riser facing pitch
-        _addShadedQuad(faces, [pA0Bot, pB0Bot, pB0Top, pA0Top], concreteColor);
-        // Top seat tread
+        // First Skybox Mezzanine Ring
         _addShadedQuad(
           faces,
-          [pA0Top, pB0Top, pB1Top, pA1Top],
-          lowerColor,
-          strokeColor: isHighlighted
-              ? Colors.white.withValues(alpha: 0.45)
-              : Colors.white.withValues(alpha: 0.14),
-          strokeWidth: isHighlighted ? 0.8 : 0.45,
+          [
+            ringPt(i, 0.34, 10.75),
+            ringPt(n, 0.34, 10.75),
+            ringPt(n, 0.34, 12.25),
+            ringPt(i, 0.34, 12.25),
+          ],
+          (i % 6 == 2 || i % 6 == 3) ? const Color(0xFF020617) : skyboxGlass,
+          strokeColor: bandColor.withValues(alpha: 0.75),
         );
-      }
+        _addShadedQuad(faces, [
+          ringPt(i, 0.34, 12.25),
+          ringPt(n, 0.34, 12.25),
+          ringPt(n, 0.40, 12.75),
+          ringPt(i, 0.40, 12.75),
+        ], bandColor);
 
-      // Mid-Concourse / VVIP Skybox Lounge Mezzanine Ring
-      final mzA0Bot = ringPt(i, 0.45, 12.55);
-      final mzB0Bot = ringPt(n, 0.45, 12.55);
-      final mzA0Top = ringPt(i, 0.45, 14.35);
-      final mzB0Top = ringPt(n, 0.45, 14.35);
-      final mzA1Top = ringPt(i, 0.52, 15.10);
-      final mzB1Top = ringPt(n, 0.52, 15.10);
+        // Middle Tier Bowl (steep Tier 2)
+        for (int s = 0; s < 2; s++) {
+          final f0 = 0.40 + 0.28 * (s / 2);
+          final f1 = 0.40 + 0.28 * ((s + 1) / 2);
+          final yBot = 12.75 + 7.2 * (s / 2);
+          final yTop = 12.75 + 7.2 * ((s + 1) / 2);
+          _addShadedQuad(faces, [
+            ringPt(i, f0, yBot),
+            ringPt(n, f0, yBot),
+            ringPt(n, f0, yTop),
+            ringPt(i, f0, yTop),
+          ], concreteColor);
+          _addShadedQuad(
+            faces,
+            [
+              ringPt(i, f0, yTop),
+              ringPt(n, f0, yTop),
+              ringPt(n, f1, yTop),
+              ringPt(i, f1, yTop),
+            ],
+            seatToneForStep(s + 1),
+            strokeColor: Colors.white.withValues(
+              alpha: isHighlighted ? 0.45 : 0.14,
+            ),
+            strokeWidth: isHighlighted ? 0.8 : 0.45,
+          );
+        }
 
-      // Vomitory tunnel shadow portals at central sector bays
-      final bool isVomitoryBay = i % 6 == 2 || i % 6 == 3;
-      _addShadedQuad(
-        faces,
-        [mzA0Bot, mzB0Bot, mzB0Top, mzA0Top],
-        isVomitoryBay ? const Color(0xFF020617) : skyboxGlass,
-        strokeColor: bandColor.withValues(alpha: 0.75),
-        strokeWidth: 0.7,
-        ambient: isVomitoryBay ? 0.25 : 0.65,
-      );
-      _addShadedQuad(
-        faces,
-        [mzA0Top, mzB0Top, mzB1Top, mzA1Top],
-        bandColor,
-        strokeColor: Colors.white.withValues(alpha: 0.22),
-      );
+        // Second Executive Concourse + LED Ribbon Ring
+        _addShadedQuad(faces, [
+          ringPt(i, 0.68, 19.95),
+          ringPt(n, 0.68, 19.95),
+          ringPt(n, 0.68, 21.15),
+          ringPt(i, 0.68, 21.15),
+        ], bandColor.withValues(alpha: 0.85));
 
-      // Upper bowl: 3 smooth stepped terraces
-      const int upperSteps = 3;
-      for (int s = 0; s < upperSteps; s++) {
-        final f0 = 0.52 + 0.44 * (s / upperSteps);
-        final f1 = 0.52 + 0.44 * ((s + 1) / upperSteps);
-        final yBot = 15.10 + 11.4 * (s / upperSteps);
-        final yTop = 15.10 + 11.4 * ((s + 1) / upperSteps);
+        // Upper Tier 3 Parabolic Bowl
+        for (int s = 0; s < 2; s++) {
+          final f0 = 0.68 + 0.28 * (s / 2);
+          final f1 = 0.68 + 0.28 * ((s + 1) / 2);
+          final yBot = 21.15 + 6.6 * (s / 2);
+          final yTop = 21.15 + 6.6 * ((s + 1) / 2);
+          _addShadedQuad(faces, [
+            ringPt(i, f0, yBot),
+            ringPt(n, f0, yBot),
+            ringPt(n, f0, yTop),
+            ringPt(i, f0, yTop),
+          ], concreteColor);
+          _addShadedQuad(
+            faces,
+            [
+              ringPt(i, f0, yTop),
+              ringPt(n, f0, yTop),
+              ringPt(n, f1, yTop),
+              ringPt(i, f1, yTop),
+            ],
+            seatToneForStep(s + 2),
+            strokeColor: Colors.white.withValues(
+              alpha: isHighlighted ? 0.45 : 0.14,
+            ),
+            strokeWidth: isHighlighted ? 0.8 : 0.45,
+          );
+        }
+      } else {
+        // GBK & GBLA Classic 2-Tier Bowl + VVIP Skybox Ring
+        const int lowerSteps = 3;
+        for (int s = 0; s < lowerSteps; s++) {
+          final f0 = 0.0 + 0.45 * (s / lowerSteps);
+          final f1 = 0.0 + 0.45 * ((s + 1) / lowerSteps);
+          final yBot = s == 0 ? 2.75 : 2.75 + 9.8 * (s / lowerSteps);
+          final yTop = 2.75 + 9.8 * ((s + 1) / lowerSteps);
 
-        final pA0Bot = ringPt(i, f0, yBot);
-        final pB0Bot = ringPt(n, f0, yBot);
-        final pA0Top = ringPt(i, f0, yTop);
-        final pB0Top = ringPt(n, f0, yTop);
-        final pA1Top = ringPt(i, f1, yTop);
-        final pB1Top = ringPt(n, f1, yTop);
+          _addShadedQuad(faces, [
+            ringPt(i, f0, yBot),
+            ringPt(n, f0, yBot),
+            ringPt(n, f0, yTop),
+            ringPt(i, f0, yTop),
+          ], concreteColor);
+          _addShadedQuad(
+            faces,
+            [
+              ringPt(i, f0, yTop),
+              ringPt(n, f0, yTop),
+              ringPt(n, f1, yTop),
+              ringPt(i, f1, yTop),
+            ],
+            seatToneForStep(s),
+            strokeColor: Colors.white.withValues(
+              alpha: isHighlighted ? 0.45 : 0.14,
+            ),
+            strokeWidth: isHighlighted ? 0.8 : 0.45,
+          );
+        }
 
-        _addShadedQuad(faces, [pA0Bot, pB0Bot, pB0Top, pA0Top], concreteColor);
+        final mzA0Bot = ringPt(i, 0.45, 12.55);
+        final mzB0Bot = ringPt(n, 0.45, 12.55);
+        final mzA0Top = ringPt(i, 0.45, 14.35);
+        final mzB0Top = ringPt(n, 0.45, 14.35);
+        final mzA1Top = ringPt(i, 0.52, 15.10);
+        final mzB1Top = ringPt(n, 0.52, 15.10);
+
+        final bool isVomitoryBay = i % 6 == 2 || i % 6 == 3;
         _addShadedQuad(
           faces,
-          [pA0Top, pB0Top, pB1Top, pA1Top],
-          upperColor,
-          strokeColor: isHighlighted
-              ? Colors.white.withValues(alpha: 0.45)
-              : Colors.white.withValues(alpha: 0.14),
-          strokeWidth: isHighlighted ? 0.8 : 0.45,
+          [mzA0Bot, mzB0Bot, mzB0Top, mzA0Top],
+          isVomitoryBay ? const Color(0xFF020617) : skyboxGlass,
+          strokeColor: bandColor.withValues(alpha: 0.75),
+          strokeWidth: 0.7,
+          ambient: isVomitoryBay ? 0.25 : 0.65,
         );
+        _addShadedQuad(
+          faces,
+          [mzA0Top, mzB0Top, mzB1Top, mzA1Top],
+          bandColor,
+          strokeColor: Colors.white.withValues(alpha: 0.22),
+        );
+
+        const int upperSteps = 3;
+        for (int s = 0; s < upperSteps; s++) {
+          final f0 = 0.52 + 0.44 * (s / upperSteps);
+          final f1 = 0.52 + 0.44 * ((s + 1) / upperSteps);
+          final yBot = 15.10 + 11.4 * (s / upperSteps);
+          final yTop = 15.10 + 11.4 * ((s + 1) / upperSteps);
+
+          _addShadedQuad(faces, [
+            ringPt(i, f0, yBot),
+            ringPt(n, f0, yBot),
+            ringPt(n, f0, yTop),
+            ringPt(i, f0, yTop),
+          ], concreteColor);
+          _addShadedQuad(
+            faces,
+            [
+              ringPt(i, f0, yTop),
+              ringPt(n, f0, yTop),
+              ringPt(n, f1, yTop),
+              ringPt(i, f1, yTop),
+            ],
+            seatToneForStep(s + 1),
+            strokeColor: Colors.white.withValues(
+              alpha: isHighlighted ? 0.45 : 0.14,
+            ),
+            strokeWidth: isHighlighted ? 0.8 : 0.45,
+          );
+        }
       }
 
       // Upper parapet ring walk + outer sculptural stadium drum wall
-      final rimInA = ringPt(i, 0.96, 26.5);
-      final rimInB = ringPt(n, 0.96, 26.5);
-      final rimWallTopA = ringPt(i, 0.96, 28.0);
-      final rimWallTopB = ringPt(n, 0.96, 28.0);
-      final extTopA = ringPt(i, 1.0, 28.0);
-      final extTopB = ringPt(n, 1.0, 28.0);
+      final double innerParapetY = spec.threeTierBowl ? 27.75 : 26.5;
+      final rimInA = ringPt(i, 0.96, innerParapetY);
+      final rimInB = ringPt(n, 0.96, innerParapetY);
+      final rimWallTopA = ringPt(i, 0.96, rimHeight);
+      final rimWallTopB = ringPt(n, 0.96, rimHeight);
+      final extTopA = ringPt(i, 1.0, rimHeight);
+      final extTopB = ringPt(n, 1.0, rimHeight);
       final extBotA = ringPt(i, 1.0, -1.4);
       final extBotB = ringPt(n, 1.0, -1.4);
 
@@ -857,31 +1123,38 @@ class _StadiumMeshCache {
         faces,
         [extBotA, extBotB, extTopB, extTopA],
         i % 2 == 0 ? facadePanelA : facadePanelB,
-        strokeColor: Colors.white.withValues(alpha: 0.10),
-        strokeWidth: 0.5,
+        strokeColor: spec.betawiGigiBalangFacade
+            ? spec.mezzanineAccentColor.withValues(alpha: 0.25)
+            : Colors.white.withValues(alpha: 0.10),
+        strokeWidth: spec.betawiGigiBalangFacade ? 0.75 : 0.5,
       );
 
-      // Sculpted Angled Exterior Colonnade Fin / Structural Buttress at vertex i
+      // Exterior Architectural Signature Fins / Gigi Balang Betawi Crown
       final aAngle = _ringStartAngle + i * (math.pi * 2 / _ringSegments);
       final finTan = Vec3(-math.sin(aAngle), 0, math.cos(aAngle));
       final pBaseMid = ringPt(i, 0.99, -1.4);
+      final double outFlareBot = spec.betawiGigiBalangFacade ? 1.8 : 2.8;
+      final double outFlareTop = spec.betawiGigiBalangFacade ? 3.2 : 4.4;
       final pOuterBot = _ovalPt(
         i,
-        rxOut + 2.8,
-        rzOut + 2.8,
+        rxOut + outFlareBot,
+        rzOut + outFlareBot,
         y: -1.4,
-        squareness: 0.58,
+        squareness: spec.facadeSquareness,
       );
-      final pTopIn = ringPt(i, 0.99, 27.3);
+      final pTopIn = ringPt(i, 0.99, rimHeight - 0.6);
+      final double crownPeak = spec.betawiGigiBalangFacade && i.isEven
+          ? rimHeight + 2.2
+          : rimHeight - 0.1;
       final pTopOut = _ovalPt(
         i,
-        rxOut + 4.4,
-        rzOut + 4.4,
-        y: 27.9,
-        squareness: 0.58,
+        rxOut + outFlareTop,
+        rzOut + outFlareTop,
+        y: crownPeak,
+        squareness: spec.facadeSquareness,
       );
 
-      final wHalf = finTan * 1.15;
+      final wHalf = finTan * (spec.betawiGigiBalangFacade ? 1.65 : 1.15);
       appendSolidPrism(
         faces,
         bottom: [
@@ -896,7 +1169,9 @@ class _StadiumMeshCache {
           pTopOut + wHalf * 0.85,
           pTopOut - wHalf * 0.85,
         ],
-        topColor: finCol,
+        topColor: spec.betawiGigiBalangFacade && i.isEven
+            ? spec.mezzanineAccentColor
+            : finCol,
         sideColor: facadePanelA,
         topStroke: Colors.white.withValues(alpha: 0.22),
         includeBottom: false,
@@ -907,24 +1182,25 @@ class _StadiumMeshCache {
 
   static void _appendGiantScoreboards(
     List<SolidFace3D> faces, {
+    required StadiumArchitectureSpec spec,
     required double daylightFactor,
   }) {
     final screenCol = Color.lerp(
-      const Color(0xFF0EA5E9),
+      spec.exteriorLedBands.last,
       const Color(0xFF0284C7),
       daylightFactor * 0.5,
     )!;
+    final double sbY = spec.threeTierBowl ? 22.8 : 20.6;
     for (final zSign in [-1.0, 1.0]) {
-      final zF = zSign * 65.0;
-      final zB = zSign * 66.8;
-      // Twin support hangers recessed neatly up under the roof truss ring
+      final zF = zSign * (spec.hasRunningTrack ? 65.0 : 54.0);
+      final zB = zSign * (spec.hasRunningTrack ? 66.8 : 55.8);
       for (final px in [-9.0, 9.0]) {
         appendSolidBox(
           faces,
           minX: px - 0.65,
           maxX: px + 0.65,
-          minY: 24.4,
-          maxY: 27.5,
+          minY: sbY + 3.8,
+          maxY: sbY + 6.9,
           minZ: math.min(zF, zB),
           maxZ: math.max(zF, zB),
           topColor: const Color(0xFF475569),
@@ -933,13 +1209,12 @@ class _StadiumMeshCache {
           lightDir: _sunDir,
         );
       }
-      // Scoreboard display housing suspended cleanly underneath the roof canopy
       appendSolidBox(
         faces,
         minX: -13.8,
         maxX: 13.8,
-        minY: 20.6,
-        maxY: 25.0,
+        minY: sbY,
+        maxY: sbY + 4.4,
         minZ: math.min(zF, zB),
         maxZ: math.max(zF, zB),
         topColor: const Color(0xFF1E293B),
@@ -952,10 +1227,10 @@ class _StadiumMeshCache {
       faces.add(
         SolidFace3D(
           vertices: [
-            Vec3(-12.8, 21.1, zScreen),
-            Vec3(12.8, 21.1, zScreen),
-            Vec3(12.8, 24.4, zScreen),
-            Vec3(-12.8, 24.4, zScreen),
+            Vec3(-12.8, sbY + 0.5, zScreen),
+            Vec3(12.8, sbY + 0.5, zScreen),
+            Vec3(12.8, sbY + 3.8, zScreen),
+            Vec3(-12.8, sbY + 3.8, zScreen),
           ],
           color: screenCol,
           strokeColor: Colors.white.withValues(alpha: 0.45),
@@ -965,7 +1240,10 @@ class _StadiumMeshCache {
     }
   }
 
-  static void _appendExteriorLedRibbons(List<SolidFace3D> faces) {
+  static void _appendExteriorLedRibbons(
+    List<SolidFace3D> faces, {
+    required StadiumArchitectureSpec spec,
+  }) {
     void addOvalBand(double y0, double y1, Color color, double expand) {
       for (int i = 0; i < _ringSegments; i++) {
         final n = (i + 1) % _ringSegments;
@@ -974,14 +1252,14 @@ class _StadiumMeshCache {
           73.5 + expand,
           89.5 + expand,
           y: y0,
-          squareness: 0.58,
+          squareness: spec.facadeSquareness,
         );
         final b = _ovalPt(
           n,
           73.5 + expand,
           89.5 + expand,
           y: y0,
-          squareness: 0.58,
+          squareness: spec.facadeSquareness,
         );
         faces.add(
           SolidFace3D(
@@ -992,25 +1270,31 @@ class _StadiumMeshCache {
       }
     }
 
-    // Iconic Merah-Putih (White + Red) glowing national bands + top cyan trim
-    addOvalBand(7.4, 11.4, Colors.white, 0.7);
-    addOvalBand(11.8, 16.2, const Color(0xFFEF4444), 0.7);
-    addOvalBand(23.4, 24.8, const Color(0xFF38BDF8), 0.75);
+    // Stadium Identity Exterior Bands: Merah-Putih (GBK), Oranye-Merah (JIS), Biru-Putih (GBLA)
+    addOvalBand(7.4, 11.4, spec.exteriorLedBands[0], 0.7);
+    addOvalBand(11.8, 16.2, spec.exteriorLedBands[1], 0.7);
+    addOvalBand(
+      spec.threeTierBowl ? 25.0 : 23.4,
+      spec.threeTierBowl ? 26.4 : 24.8,
+      spec.exteriorLedBands[2],
+      0.75,
+    );
   }
 
   static void _appendRoofRingSolids(
     List<SolidFace3D> faces,
     Map<StandSide, StadiumStand> standMap, {
+    required StadiumArchitectureSpec spec,
     required double daylightFactor,
   }) {
     final roofPanelA = Color.lerp(
-      const Color(0xFF38475C),
-      const Color(0xFFF8FAFC),
+      spec.roofNightA,
+      spec.roofDayA,
       daylightFactor * 0.78,
     )!;
     final roofPanelB = Color.lerp(
-      const Color(0xFF2D3B4E),
-      const Color(0xFFE2E8F0),
+      spec.roofNightB,
+      spec.roofDayB,
       daylightFactor * 0.78,
     )!;
     final ribColor = Color.lerp(
@@ -1019,48 +1303,85 @@ class _StadiumMeshCache {
       daylightFactor * 0.85,
     )!;
     final innerRingCol = Color.lerp(
-      const Color(0xFF93C5FD),
+      spec.stadiumId == 'gbla'
+          ? const Color(0xFF60A5FA)
+          : (spec.stadiumId == 'jis'
+                ? const Color(0xFFFB923C)
+                : const Color(0xFF93C5FD)),
       const Color(0xFFFFFFFF),
       daylightFactor,
     )!;
+    final outerFasciaCol = Color.lerp(
+      spec.stadiumId == 'gbla' ? const Color(0xFF1D4ED8) : ribColor,
+      spec.stadiumId == 'gbla' ? const Color(0xFF2563EB) : ribColor,
+      daylightFactor * 0.6,
+    )!;
+
+    final double inRx = spec.hasRunningTrack ? 42.2 : 36.2;
+    final double inRz = spec.hasRunningTrack ? 60.2 : 53.6;
+    final double midRx = spec.hasRunningTrack ? 59.5 : 56.5;
+    final double midRz = spec.hasRunningTrack ? 76.0 : 73.0;
+    final double baseY = spec.threeTierBowl ? 29.4 : 27.8;
+
+    double saddleOffset(int idx) {
+      if (!spec.saddleRoofEnds) return 0.0;
+      final a = _ringStartAngle + idx * (math.pi * 2 / _ringSegments);
+      // Higher arch along West/East main stands, graceful lower dip behind goals
+      return 2.4 * math.cos(2 * a);
+    }
 
     for (int i = 0; i < _ringSegments; i++) {
       final n = (i + 1) % _ringSegments;
       final accent = standMap[_standSideForSegment(i)]!.accentColor;
 
-      // Subtle architectural wave camber along radial membrane pleats
-      final ridgeA = i.isEven ? 1.15 : 0.0;
-      final ridgeB = n.isEven ? 1.15 : 0.0;
+      final double ridgeA = spec.roofStyle == StadiumRoofStyle.temuGelangOval
+          ? (i.isEven ? 1.15 : 0.0)
+          : saddleOffset(i);
+      final double ridgeB = spec.roofStyle == StadiumRoofStyle.temuGelangOval
+          ? (n.isEven ? 1.15 : 0.0)
+          : saddleOffset(n);
 
       final inA = _ovalPt(
         i,
-        42.2,
-        60.2,
-        y: 27.8 + ridgeA * 0.4,
-        squareness: 0.56,
+        inRx,
+        inRz,
+        y: baseY + ridgeA * 0.4,
+        squareness: spec.ovalSquareness,
       );
       final inB = _ovalPt(
         n,
-        42.2,
-        60.2,
-        y: 27.8 + ridgeB * 0.4,
-        squareness: 0.56,
+        inRx,
+        inRz,
+        y: baseY + ridgeB * 0.4,
+        squareness: spec.ovalSquareness,
       );
-      final midA = _ovalPt(i, 59.5, 76.0, y: 30.2 + ridgeA, squareness: 0.57);
-      final midB = _ovalPt(n, 59.5, 76.0, y: 30.2 + ridgeB, squareness: 0.57);
+      final midA = _ovalPt(
+        i,
+        midRx,
+        midRz,
+        y: baseY + 2.4 + ridgeA,
+        squareness: (spec.ovalSquareness + spec.facadeSquareness) * 0.5,
+      );
+      final midB = _ovalPt(
+        n,
+        midRx,
+        midRz,
+        y: baseY + 2.4 + ridgeB,
+        squareness: (spec.ovalSquareness + spec.facadeSquareness) * 0.5,
+      );
       final outA = _ovalPt(
         i,
         76.2,
         92.2,
-        y: 29.2 + ridgeA * 0.5,
-        squareness: 0.58,
+        y: baseY + 1.4 + ridgeA * 0.5,
+        squareness: spec.facadeSquareness,
       );
       final outB = _ovalPt(
         n,
         76.2,
         92.2,
-        y: 29.2 + ridgeB * 0.5,
-        squareness: 0.58,
+        y: baseY + 1.4 + ridgeB * 0.5,
+        squareness: spec.facadeSquareness,
       );
 
       // Inner tension bay & outer curved membrane bay
@@ -1075,13 +1396,27 @@ class _StadiumMeshCache {
         faces,
         [midA, midB, outB, outA],
         i.isEven ? roofPanelB : roofPanelA,
-        strokeColor: accent.withValues(alpha: 0.42),
+        strokeColor:
+            (spec.stadiumId == 'jis' ? spec.mezzanineAccentColor : accent)
+                .withValues(alpha: 0.45),
         strokeWidth: 0.65,
       );
 
-      // Inner Oculus Tension Ring Halo
-      final haloA = _ovalPt(i, 42.2, 60.2, y: 26.8, squareness: 0.56);
-      final haloB = _ovalPt(n, 42.2, 60.2, y: 26.8, squareness: 0.56);
+      // Inner Oculus Tension Ring Halo / Sky View Deck Fascia
+      final haloA = _ovalPt(
+        i,
+        inRx,
+        inRz,
+        y: baseY - 1.0 + ridgeA * 0.4,
+        squareness: spec.ovalSquareness,
+      );
+      final haloB = _ovalPt(
+        n,
+        inRx,
+        inRz,
+        y: baseY - 1.0 + ridgeB * 0.4,
+        squareness: spec.ovalSquareness,
+      );
       _addShadedQuad(
         faces,
         [haloA, haloB, inB, inA],
@@ -1092,21 +1427,80 @@ class _StadiumMeshCache {
       );
 
       // Outer Eave Fascia Lip
-      final eaveBotA = _ovalPt(i, 76.2, 92.2, y: 27.6, squareness: 0.58);
-      final eaveBotB = _ovalPt(n, 76.2, 92.2, y: 27.6, squareness: 0.58);
+      final eaveBotA = _ovalPt(
+        i,
+        76.2,
+        92.2,
+        y: baseY - 0.2 + ridgeA * 0.5,
+        squareness: spec.facadeSquareness,
+      );
+      final eaveBotB = _ovalPt(
+        n,
+        76.2,
+        92.2,
+        y: baseY - 0.2 + ridgeB * 0.5,
+        squareness: spec.facadeSquareness,
+      );
       _addShadedQuad(
         faces,
         [eaveBotA, eaveBotB, outB, outA],
-        ribColor,
+        outerFasciaCol,
         strokeColor: accent.withValues(alpha: 0.4),
       );
     }
+
+    // Signature JIS Wide-Span Retractable Steel Roof Trusses + Partial Sliding Canopy
+    if (spec.hasRetractableTrussRoof) {
+      final trussSteel = Color.lerp(
+        const Color(0xFF475569),
+        const Color(0xFFE2E8F0),
+        daylightFactor * 0.78,
+      )!;
+      final trussSide = Color.lerp(
+        const Color(0xFF1F2937),
+        const Color(0xFF94A3B8),
+        daylightFactor * 0.75,
+      )!;
+      for (final xPos in [-22.0, 22.0]) {
+        appendSolidBox(
+          faces,
+          minX: xPos - 1.8,
+          maxX: xPos + 1.8,
+          minY: baseY - 0.6,
+          maxY: baseY + 2.4,
+          minZ: -54.0,
+          maxZ: 54.0,
+          topColor: trussSteel,
+          sideColor: trussSide,
+          topStroke: Colors.white.withValues(alpha: 0.35),
+          includeBottom: true,
+          lightDir: _sunDir,
+        );
+      }
+      // Partially deployed retractable roof panels near North & South goal zones
+      for (final zBand in const [(-52.0, -32.0), (32.0, 52.0)]) {
+        appendSolidBox(
+          faces,
+          minX: -34.0,
+          maxX: 34.0,
+          minY: baseY + 0.1,
+          maxY: baseY + 0.9,
+          minZ: zBand.$1,
+          maxZ: zBand.$2,
+          topColor: roofPanelB.withValues(alpha: 0.88),
+          sideColor: trussSide,
+          topStroke: spec.mezzanineAccentColor.withValues(alpha: 0.45),
+          includeBottom: true,
+          lightDir: _sunDir,
+        );
+      }
+    }
   }
 
-  /// Mounts architectural stadium floodlight pods flush beneath the inner roof tension ring
-  /// so luminaires sit cleanly below the oculus lip without piercing top roof panels.
+  /// Mounts architectural stadium floodlight pods flush beneath the inner roof tension ring.
   static void _appendRoofFloodlightPods(
     List<SolidFace3D> faces, {
+    required StadiumArchitectureSpec spec,
     required double daylightFactor,
   }) {
     final frameDark = Color.lerp(
@@ -1124,18 +1518,35 @@ class _StadiumMeshCache {
         : Colors.white;
     final emitterTrim = daylightFactor > 0.5
         ? const Color(0xFF64748B).withValues(alpha: 0.55)
-        : const Color(0xFF38BDF8).withValues(alpha: 0.8);
+        : spec.exteriorLedBands.last.withValues(alpha: 0.8);
+
+    final double outRx = spec.hasRunningTrack ? 43.4 : 37.6;
+    final double outRz = spec.hasRunningTrack ? 61.4 : 54.8;
+    final double inRx = spec.hasRunningTrack ? 41.9 : 36.2;
+    final double inRz = spec.hasRunningTrack ? 59.9 : 53.5;
+    final double basePodY = spec.threeTierBowl ? 27.6 : 26.15;
 
     const podIndices = [0, 3, 6, 9, 12, 15, 18, 21];
     for (final i in podIndices) {
       final aAngle = _ringStartAngle + i * (math.pi * 2 / _ringSegments);
       final tangent = Vec3(-math.sin(aAngle), 0, math.cos(aAngle));
-      // Anchored strictly below haloA/inA (y = 26.8..27.8) and tucked flush at the oculus edge
-      final pOuter = _ovalPt(i, 43.4, 61.4, y: 26.15, squareness: 0.56);
-      final pInner = _ovalPt(i, 41.9, 59.9, y: 25.35, squareness: 0.56);
+      final saddleLift = spec.saddleRoofEnds ? 0.9 * math.cos(2 * aAngle) : 0.0;
+      final pOuter = _ovalPt(
+        i,
+        outRx,
+        outRz,
+        y: basePodY + saddleLift,
+        squareness: spec.ovalSquareness,
+      );
+      final pInner = _ovalPt(
+        i,
+        inRx,
+        inRz,
+        y: basePodY - 0.8 + saddleLift,
+        squareness: spec.ovalSquareness,
+      );
       final halfW = tangent * 2.3;
 
-      // Tilted cantilever steel housing slung underneath the tension ring
       appendSolidPrism(
         faces,
         bottom: [
@@ -1157,7 +1568,6 @@ class _StadiumMeshCache {
         lightDir: _sunDir,
       );
 
-      // Angled pitch-facing LED lamp bank recessed neatly under the oculus edge
       final bankTopL = Vec3(pInner.x, pInner.y + 0.85, pInner.z) - halfW * 0.84;
       final bankTopR = Vec3(pInner.x, pInner.y + 0.85, pInner.z) + halfW * 0.84;
       final bankBotR = Vec3(pInner.x, pInner.y - 0.12, pInner.z) + halfW * 0.84;
@@ -1229,6 +1639,7 @@ class _StadiumMeshCache {
 }
 
 class Stadium3DOverview extends StatefulWidget {
+  final String stadiumId;
   final List<StadiumStand> stands;
   final StadiumStand selectedStand;
   final ValueChanged<StadiumStand> onStandSelected;
@@ -1252,6 +1663,7 @@ class Stadium3DOverview extends StatefulWidget {
 
   const Stadium3DOverview({
     super.key,
+    this.stadiumId = 'gbk',
     required this.stands,
     required this.selectedStand,
     required this.onStandSelected,
@@ -1545,6 +1957,7 @@ class _Stadium3DOverviewState extends State<Stadium3DOverview>
                       isComplex: true,
                       willChange: isCameraDriven || _animController.isAnimating,
                       painter: _StadiumOverviewPainter(
+                        stadiumId: widget.stadiumId,
                         meshCache: _meshCache,
                         rot: activeRot,
                         zoom: activeZoom,
@@ -1787,6 +2200,7 @@ class _PinSpec {
 }
 
 class _StadiumOverviewPainter extends CustomPainter {
+  final String stadiumId;
   final _StadiumMeshCache meshCache;
   final _Mat3 rot;
   final double zoom;
@@ -1819,6 +2233,7 @@ class _StadiumOverviewPainter extends CustomPainter {
   final Path _workPath = Path();
 
   _StadiumOverviewPainter({
+    this.stadiumId = 'gbk',
     required this.meshCache,
     required this.rot,
     required this.zoom,
@@ -1836,6 +2251,9 @@ class _StadiumOverviewPainter extends CustomPainter {
     required this.hitPathsOut,
     required this.pillRectsOut,
   }) : super(repaint: introAnimation);
+
+  StadiumArchitectureSpec get _spec =>
+      StadiumArchitectureSpec.forStadium(stadiumId);
 
   void _resolveFramePose() {
     final anim = introAnimation;
@@ -2002,6 +2420,7 @@ class _StadiumOverviewPainter extends CustomPainter {
 
     // Retrieve pre-shaded cached 3D stadium + city blocks
     final allFaces = meshCache.resolve(
+      stadiumId: stadiumId,
       stands: stands,
       selectedStandId: selectedStand.id,
       showPins: showPins,
@@ -2129,23 +2548,26 @@ class _StadiumOverviewPainter extends CustomPainter {
       _recordStandHitPath(size, StandSide.south, isXSide: false, sign: 1);
 
       final standMap = {for (final s in stands) s.side: s};
+      final double ewPinX = _spec.hasRunningTrack ? 56 : 49;
+      final double nsPinZ = _spec.hasRunningTrack ? 73 : 64;
+      final double pinY = _spec.threeTierBowl ? 34 : 32;
       final pins =
           [
             _PinSpec(
               stand: standMap[StandSide.west]!,
-              anchor: const Vec3(-56, 32, 0),
+              anchor: Vec3(-ewPinX, pinY, 0),
             ),
             _PinSpec(
               stand: standMap[StandSide.east]!,
-              anchor: const Vec3(56, 32, 0),
+              anchor: Vec3(ewPinX, pinY, 0),
             ),
             _PinSpec(
               stand: standMap[StandSide.north]!,
-              anchor: const Vec3(0, 32, -73),
+              anchor: Vec3(0, pinY, -nsPinZ),
             ),
             _PinSpec(
               stand: standMap[StandSide.south]!,
-              anchor: const Vec3(0, 32, 73),
+              anchor: Vec3(0, pinY, nsPinZ),
             ),
           ]..sort(
             (a, b) =>
@@ -2173,8 +2595,8 @@ class _StadiumOverviewPainter extends CustomPainter {
         center: const Alignment(0, 0.25),
         radius: 0.9,
         colors: [
-          const Color(0xFFEF4444).withValues(alpha: 0.16 * clampedNight),
-          const Color(0xFF1D4ED8).withValues(alpha: 0.12 * clampedNight),
+          _spec.plazaNightGlowColor.withValues(alpha: 0.16 * clampedNight),
+          _spec.exteriorLedBands.last.withValues(alpha: 0.12 * clampedNight),
           Colors.transparent,
         ],
       ).createShader(horizonGlowRect);
@@ -2251,24 +2673,40 @@ class _StadiumOverviewPainter extends CustomPainter {
       Vec3(-240, groundY, 240),
     ], size)) {
       _fillPaint.color = Color.lerp(
-        const Color(0xFF0A1426),
-        const Color(0xFFE7E0D0),
+        _spec.stadiumId == 'gbla'
+            ? const Color(0xFF091926)
+            : const Color(0xFF0A1426),
+        _spec.stadiumId == 'gbla'
+            ? const Color(0xFFDCE7D5)
+            : const Color(0xFFE7E0D0),
         daylight,
       )!;
       canvas.drawPath(_workPath, _fillPaint);
     }
 
-    // 2. Curved Canal / River Embankment
-    if (_populateClippedGroundPath(const [
-      Vec3(-240, groundY, 45),
-      Vec3(-85, groundY, 130),
-      Vec3(90, groundY, 195),
-      Vec3(240, groundY, 175),
-      Vec3(240, groundY, 225),
-      Vec3(85, groundY, 245),
-      Vec3(-115, groundY, 175),
-      Vec3(-240, groundY, 95),
-    ], size)) {
+    // 2. Curved Canal / Lake Sunter Embankment (wider waterfront near JIS North Jakarta)
+    final canalPoly = _spec.wideNorthWaterfront
+        ? const [
+            Vec3(-240, groundY, 15),
+            Vec3(-95, groundY, 118),
+            Vec3(90, groundY, 185),
+            Vec3(240, groundY, 165),
+            Vec3(240, groundY, 235),
+            Vec3(80, groundY, 245),
+            Vec3(-135, groundY, 175),
+            Vec3(-240, groundY, 105),
+          ]
+        : const [
+            Vec3(-240, groundY, 45),
+            Vec3(-85, groundY, 130),
+            Vec3(90, groundY, 195),
+            Vec3(240, groundY, 175),
+            Vec3(240, groundY, 225),
+            Vec3(85, groundY, 245),
+            Vec3(-115, groundY, 175),
+            Vec3(-240, groundY, 95),
+          ];
+    if (_populateClippedGroundPath(canalPoly, size)) {
       _fillPaint.color = Color.lerp(
         const Color(0xFF0E2344),
         const Color(0xFF93C5FD),
@@ -2278,20 +2716,23 @@ class _StadiumOverviewPainter extends CustomPainter {
     }
 
     // 3. Landscaped Sports Complex Park Precinct
+    final double parkScale = _spec.precinctGreeneryScale > 1.1 ? 1.10 : 1.0;
     final parkVerts = <Vec3>[
       for (int i = 0; i < _StadiumMeshCache._ringSegments; i++)
         _StadiumMeshCache._ovalPt(
           i,
-          122.0,
-          134.0,
+          122.0 * parkScale,
+          134.0 * parkScale,
           y: groundY,
-          squareness: 0.65,
+          squareness: _spec.facadeSquareness,
         ),
     ];
     if (_populateClippedGroundPath(parkVerts, size)) {
       _fillPaint.color = Color.lerp(
         const Color(0xFF0B2226),
-        const Color(0xFFBCE0B6),
+        _spec.stadiumId == 'gbla'
+            ? const Color(0xFFA7D9A1)
+            : const Color(0xFFBCE0B6),
         daylight,
       )!;
       canvas.drawPath(_workPath, _fillPaint);
@@ -2305,12 +2746,18 @@ class _StadiumOverviewPainter extends CustomPainter {
           115.0,
           129.0,
           y: groundY,
-          squareness: 0.62,
+          squareness: _spec.facadeSquareness,
         ),
     ];
     final ringRoadIn = <Vec3>[
       for (int i = 0; i < _StadiumMeshCache._ringSegments; i++)
-        _StadiumMeshCache._ovalPt(i, 99.0, 114.0, y: groundY, squareness: 0.60),
+        _StadiumMeshCache._ovalPt(
+          i,
+          99.0,
+          114.0,
+          y: groundY,
+          squareness: _spec.facadeSquareness,
+        ),
     ];
 
     final roadColor = Color.lerp(
@@ -2454,8 +2901,8 @@ class _StadiumOverviewPainter extends CustomPainter {
         _fillPaint.shader = RadialGradient(
           stops: const [0.0, 0.55, 1.0],
           colors: [
-            const Color(0xFFEF4444).withValues(alpha: 0.20 * spillAlpha),
-            const Color(0xFFEF4444).withValues(alpha: 0.07 * spillAlpha),
+            _spec.plazaNightGlowColor.withValues(alpha: 0.20 * spillAlpha),
+            _spec.plazaNightGlowColor.withValues(alpha: 0.07 * spillAlpha),
             Colors.transparent,
           ],
         ).createShader(rect);
@@ -2514,13 +2961,17 @@ class _StadiumOverviewPainter extends CustomPainter {
       return;
     }
 
+    final double beamRx = _spec.hasRunningTrack ? 41.0 : 35.8;
+    final double beamRz = _spec.hasRunningTrack ? 59.0 : 53.0;
+    final double beamY = (_spec.threeTierBowl ? 27.6 : 26.0) + roofLift;
+
     for (final idx in podIndices) {
       final base = _StadiumMeshCache._ovalPt(
         idx,
-        41.0,
-        59.0,
-        y: 26.0 + roofLift,
-        squareness: 0.56,
+        beamRx,
+        beamRz,
+        y: beamY,
+        squareness: _spec.ovalSquareness,
       );
       final headPt = _project(base, size);
       if (headPt == null || !headPt.dx.isFinite || !headPt.dy.isFinite) {
@@ -2615,13 +3066,16 @@ class _StadiumOverviewPainter extends CustomPainter {
     if (nightT <= 0.02) return;
 
     const podIndices = [0, 3, 6, 9, 12, 15, 18, 21];
+    final double podRx = _spec.hasRunningTrack ? 40.8 : 35.6;
+    final double podRz = _spec.hasRunningTrack ? 58.8 : 52.8;
+    final double podY = (_spec.threeTierBowl ? 27.8 : 26.3) + roofLift;
     for (final idx in podIndices) {
       final head = _StadiumMeshCache._ovalPt(
         idx,
-        40.8,
-        58.8,
-        y: 26.3 + roofLift,
-        squareness: 0.56,
+        podRx,
+        podRz,
+        y: podY,
+        squareness: _spec.ovalSquareness,
       );
       // Only flare pods whose pitch-facing LED banks point toward camera or roof is translucent
       final inwardZ = _activeRot.apply(Vec3(-head.x, 0, -head.z)).z;
@@ -2646,19 +3100,27 @@ class _StadiumOverviewPainter extends CustomPainter {
   }
 
   void _drawPitchMarkingsAndGoals(Canvas canvas, Size size) {
-    // 1. Concentric White Running Track Lane Markings along Red Tartan Oval
-    _strokePaint
-      ..color = Colors.white.withValues(alpha: 0.42)
-      ..strokeWidth = 0.85;
-    for (final frac in [0.22, 0.52, 0.82]) {
-      final rx = 39.8 + (45.4 - 39.8) * frac;
-      final rz = 59.2 + (65.2 - 59.2) * frac;
-      final lanePts = <Vec3>[
-        for (int i = 0; i < _StadiumMeshCache._ringSegments; i++)
-          _StadiumMeshCache._ovalPt(i, rx, rz, y: 1.47, squareness: 0.56),
-      ];
-      if (_populateWorkPath(lanePts, size)) {
-        canvas.drawPath(_workPath, _strokePaint);
+    // 1. Concentric White Running Track Lane Markings along Tartan Oval (GBK & GBLA only)
+    if (_spec.hasRunningTrack) {
+      _strokePaint
+        ..color = Colors.white.withValues(alpha: 0.42)
+        ..strokeWidth = 0.85;
+      for (final frac in [0.22, 0.52, 0.82]) {
+        final rx = 39.8 + (45.4 - 39.8) * frac;
+        final rz = 59.2 + (65.2 - 59.2) * frac;
+        final lanePts = <Vec3>[
+          for (int i = 0; i < _StadiumMeshCache._ringSegments; i++)
+            _StadiumMeshCache._ovalPt(
+              i,
+              rx,
+              rz,
+              y: 1.47,
+              squareness: _spec.ovalSquareness,
+            ),
+        ];
+        if (_populateWorkPath(lanePts, size)) {
+          canvas.drawPath(_workPath, _strokePaint);
+        }
       }
     }
 
@@ -2968,7 +3430,8 @@ class _StadiumOverviewPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _StadiumOverviewPainter oldDelegate) {
-    return oldDelegate.introAnimation != introAnimation ||
+    return oldDelegate.stadiumId != stadiumId ||
+        oldDelegate.introAnimation != introAnimation ||
         oldDelegate.rot != rot ||
         oldDelegate.zoom != zoom ||
         oldDelegate.verticalCenterFraction != verticalCenterFraction ||

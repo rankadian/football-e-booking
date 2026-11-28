@@ -614,6 +614,7 @@ class _SeatBookingPageState extends State<SeatBookingPage>
             child: Stadium3DOverview(
               height: null,
               borderRadius: 0,
+              stadiumId: _controller.match.stadiumId,
               stands: _controller.stands,
               selectedStand: stand,
               onStandSelected: _controller.selectStand,
@@ -751,6 +752,7 @@ class _SeatBookingPageState extends State<SeatBookingPage>
                         .clamp(0.0, 1.0);
                 return Stadium3DOverview(
                   height: 248,
+                  stadiumId: _controller.match.stadiumId,
                   stands: _controller.stands,
                   selectedStand: stand,
                   onStandSelected: _controller.selectStand,
@@ -1383,7 +1385,11 @@ class _LiveMiniPovCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final p = StadiumTribuneMetrics.eyePositionForSeat(seat, stand.side);
+    final p = StadiumTribuneMetrics.eyePositionForSeat(
+      seat,
+      stand.side,
+      stadiumId: match.stadiumId,
+    );
     final horiz = math.sqrt(p.x * p.x + p.z * p.z);
     final yaw = math.atan2(-p.x, -p.z);
     final pitch = math.atan2(-p.y, math.max(0.1, horiz));

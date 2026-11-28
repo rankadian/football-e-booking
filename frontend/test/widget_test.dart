@@ -791,6 +791,43 @@ void main() {
       await controller.stopCrowdSimulator();
       expect(controller.isCrowdSimulatorRunning, isFalse);
 
+      // Verify real-world architectural differentiation across GBK, JIS, and GBLA
+      final gbkSpec = StadiumArchitectureSpec.forStadium('gbk');
+      final jisSpec = StadiumArchitectureSpec.forStadium('jis');
+      final gblaSpec = StadiumArchitectureSpec.forStadium('gbla');
+
+      expect(gbkSpec.hasRunningTrack, isTrue);
+      expect(gbkSpec.roofStyle, StadiumRoofStyle.temuGelangOval);
+      expect(gbkSpec.frontProximityOffset, 0.0);
+
+      expect(jisSpec.hasRunningTrack, isFalse);
+      expect(jisSpec.threeTierBowl, isTrue);
+      expect(jisSpec.betawiGigiBalangFacade, isTrue);
+      expect(jisSpec.hasRetractableTrussRoof, isTrue);
+      expect(jisSpec.frontProximityOffset, lessThan(0.0));
+
+      expect(gblaSpec.hasRunningTrack, isTrue);
+      expect(gblaSpec.trackDayColor, const Color(0xFF1D4ED8));
+      expect(gblaSpec.saddleRoofEnds, isTrue);
+      expect(gblaSpec.precinctGreeneryScale, greaterThan(1.0));
+
+      // Verify JIS seats sit physically closer to the pitch than track stadiums (GBK)
+      await controller.selectMatch(controller.matches[2]); // JIS
+      final jisSeat = controller.currentStandSeats.first;
+      final jisEye = StadiumTribuneMetrics.eyePositionForSeat(
+        jisSeat,
+        StandSide.west,
+        stadiumId: 'jis',
+      );
+      await controller.selectMatch(controller.matches[0]); // GBK
+      final gbkSeat = controller.currentStandSeats.first;
+      final gbkEye = StadiumTribuneMetrics.eyePositionForSeat(
+        gbkSeat,
+        StandSide.west,
+        stadiumId: 'gbk',
+      );
+      expect(jisEye.x.abs(), lessThan(gbkEye.x.abs()));
+
       controller.dispose();
     },
   );
@@ -865,9 +902,16 @@ void main() {
       await tester.tap(find.byIcon(Icons.close_rounded));
       await tester.pumpAndSettle();
 
-      // Switch back to Pagi (daylight) and select GBLA venue
+      // Switch back to Pagi (daylight), preview JIS 3D overview, then select GBLA
       await tester.tap(find.byKey(const ValueKey('home_daylight_toggle')));
       await tester.pumpAndSettle();
+
+      final jisVenueChip = find.byKey(const ValueKey('venue_selector_jis'));
+      await tester.ensureVisible(jisVenueChip);
+      await tester.pumpAndSettle();
+      await tester.tap(jisVenueChip);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Jakarta Utara'), findsAtLeastNWidgets(1));
 
       // Select GBLA venue from the dedicated Venue Selector outside Upcoming matches
       final gblaVenueChip = find.byKey(const ValueKey('venue_selector_gbla'));

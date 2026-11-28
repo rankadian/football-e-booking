@@ -1036,6 +1036,251 @@ class BookingPricing {
   }
 }
 
+enum StadiumRoofStyle { temuGelangOval, retractableTruss, longSpanOval }
+
+/// Real-world architectural, seating mosaic, running-track, roof, and urban
+/// precinct profile for each Indonesian stadium (`gbk`, `jis`, `gbla`).
+class StadiumArchitectureSpec {
+  final String stadiumId;
+  final StadiumRoofStyle roofStyle;
+  final bool hasRunningTrack;
+  final Color trackDayColor;
+  final Color trackNightColor;
+  final Color trackRimDayColor;
+  final Color trackRimNightColor;
+  final double frontProximityOffset;
+  final double ovalSquareness;
+  final double facadeSquareness;
+  final bool threeTierBowl;
+  final bool betawiGigiBalangFacade;
+  final bool hasRetractableTrussRoof;
+  final bool saddleRoofEnds;
+  final Color facadeDayA;
+  final Color facadeDayB;
+  final Color facadeNightA;
+  final Color facadeNightB;
+  final Color finDayColor;
+  final Color finNightColor;
+  final Color roofDayA;
+  final Color roofDayB;
+  final Color roofNightA;
+  final Color roofNightB;
+  final List<Color> exteriorLedBands;
+  final Color plazaNightGlowColor;
+  final List<Color> seatMosaicDayColors;
+  final List<Color> seatMosaicNightColors;
+  final List<Color> crowdSpeckleColors;
+  final Color mezzanineAccentColor;
+  final double skyscraperScale;
+  final double precinctGreeneryScale;
+  final bool wideNorthWaterfront;
+
+  const StadiumArchitectureSpec({
+    required this.stadiumId,
+    required this.roofStyle,
+    required this.hasRunningTrack,
+    required this.trackDayColor,
+    required this.trackNightColor,
+    required this.trackRimDayColor,
+    required this.trackRimNightColor,
+    required this.frontProximityOffset,
+    required this.ovalSquareness,
+    required this.facadeSquareness,
+    required this.threeTierBowl,
+    required this.betawiGigiBalangFacade,
+    required this.hasRetractableTrussRoof,
+    required this.saddleRoofEnds,
+    required this.facadeDayA,
+    required this.facadeDayB,
+    required this.facadeNightA,
+    required this.facadeNightB,
+    required this.finDayColor,
+    required this.finNightColor,
+    required this.roofDayA,
+    required this.roofDayB,
+    required this.roofNightA,
+    required this.roofNightB,
+    required this.exteriorLedBands,
+    required this.plazaNightGlowColor,
+    required this.seatMosaicDayColors,
+    required this.seatMosaicNightColors,
+    required this.crowdSpeckleColors,
+    required this.mezzanineAccentColor,
+    required this.skyscraperScale,
+    required this.precinctGreeneryScale,
+    required this.wideNorthWaterfront,
+  });
+
+  /// GBK Senayan: Temu-Gelang 1962 colonnade, classic oval ring roof, brick-red
+  /// athletic track, Red-White-Grey flag wave mosaic seats, Merah-Putih LED bands.
+  static const StadiumArchitectureSpec gbk = StadiumArchitectureSpec(
+    stadiumId: 'gbk',
+    roofStyle: StadiumRoofStyle.temuGelangOval,
+    hasRunningTrack: true,
+    trackDayColor: Color(0xFFB91C1C),
+    trackNightColor: Color(0xFF7F1D1D),
+    trackRimDayColor: Color(0xFFDC2626),
+    trackRimNightColor: Color(0xFF991B1B),
+    frontProximityOffset: 0.0,
+    ovalSquareness: 0.56,
+    facadeSquareness: 0.58,
+    threeTierBowl: false,
+    betawiGigiBalangFacade: false,
+    hasRetractableTrussRoof: false,
+    saddleRoofEnds: false,
+    facadeDayA: Color(0xFFC2C9D2),
+    facadeDayB: Color(0xFFAEB7C4),
+    facadeNightA: Color(0xFF1B2942),
+    facadeNightB: Color(0xFF142035),
+    finDayColor: Color(0xFFE2E8F0),
+    finNightColor: Color(0xFF334155),
+    roofDayA: Color(0xFFF8FAFC),
+    roofDayB: Color(0xFFE2E8F0),
+    roofNightA: Color(0xFF38475C),
+    roofNightB: Color(0xFF2D3B4E),
+    exteriorLedBands: [Colors.white, Color(0xFFEF4444), Color(0xFF38BDF8)],
+    plazaNightGlowColor: Color(0xFFEF4444),
+    seatMosaicDayColors: [
+      Color(0xFFDC2626),
+      Color(0xFFF1F5F9),
+      Color(0xFFB91C1C),
+      Color(0xFFCBD5E1),
+    ],
+    seatMosaicNightColors: [
+      Color(0xFFB91C1C),
+      Color(0xFFE2E8F0),
+      Color(0xFF991B1B),
+      Color(0xFF94A3B8),
+    ],
+    crowdSpeckleColors: [Color(0xFFEF4444), Colors.white, Color(0xFFF59E0B)],
+    mezzanineAccentColor: Color(0xFFDC2626),
+    skyscraperScale: 1.0,
+    precinctGreeneryScale: 1.0,
+    wideNorthWaterfront: false,
+  );
+
+  /// JIS Jakarta Utara: Football-only (no running track), close touchline bowl,
+  /// rounded-square 3-tier bowl, Orange & Grey single-seats, Betawi Gigi Balang
+  /// metallic facade & wide retractable truss roof.
+  static const StadiumArchitectureSpec jis = StadiumArchitectureSpec(
+    stadiumId: 'jis',
+    roofStyle: StadiumRoofStyle.retractableTruss,
+    hasRunningTrack: false,
+    trackDayColor: Color(0xFF15803D),
+    trackNightColor: Color(0xFF0B3B24),
+    trackRimDayColor: Color(0xFF16A34A),
+    trackRimNightColor: Color(0xFF14532D),
+    frontProximityOffset: -2.45,
+    // Lower exponent (< 0.56) pushes superellipse diagonals outward into a true
+    // modern rounded-rectangular "box" bowl clearing pitch corners closely.
+    ovalSquareness: 0.36,
+    facadeSquareness: 0.34,
+    threeTierBowl: true,
+    betawiGigiBalangFacade: true,
+    hasRetractableTrussRoof: true,
+    saddleRoofEnds: false,
+    facadeDayA: Color(0xFFD1D5DB),
+    facadeDayB: Color(0xFF9CA3AF),
+    facadeNightA: Color(0xFF1F2937),
+    facadeNightB: Color(0xFF111827),
+    finDayColor: Color(0xFFF3F4F6),
+    finNightColor: Color(0xFF4B5563),
+    roofDayA: Color(0xFFE5E7EB),
+    roofDayB: Color(0xFFCBD5E1),
+    roofNightA: Color(0xFF374151),
+    roofNightB: Color(0xFF1F2937),
+    exteriorLedBands: [Color(0xFFF97316), Color(0xFFEF4444), Colors.white],
+    plazaNightGlowColor: Color(0xFFF97316),
+    seatMosaicDayColors: [
+      Color(0xFFF97316),
+      Color(0xFF64748B),
+      Color(0xFFEA580C),
+      Color(0xFF94A3B8),
+    ],
+    seatMosaicNightColors: [
+      Color(0xFFEA580C),
+      Color(0xFF475569),
+      Color(0xFFC2410C),
+      Color(0xFF64748B),
+    ],
+    crowdSpeckleColors: [Color(0xFFF97316), Colors.white, Color(0xFFEF4444)],
+    mezzanineAccentColor: Color(0xFFF97316),
+    skyscraperScale: 0.82,
+    precinctGreeneryScale: 0.85,
+    wideNorthWaterfront: true,
+  );
+
+  /// GBLA Bandung: Modern oval long-span steel roof with curved saddle profile,
+  /// iconic BLUE running track, Blue-White-Yellow-Red Ferco seat mosaic, and
+  /// greener Gedebage low-rise surroundings.
+  static const StadiumArchitectureSpec gbla = StadiumArchitectureSpec(
+    stadiumId: 'gbla',
+    roofStyle: StadiumRoofStyle.longSpanOval,
+    hasRunningTrack: true,
+    trackDayColor: Color(0xFF1D4ED8),
+    trackNightColor: Color(0xFF1E3A8A),
+    trackRimDayColor: Color(0xFF2563EB),
+    trackRimNightColor: Color(0xFF1D4ED8),
+    frontProximityOffset: 0.0,
+    ovalSquareness: 0.52,
+    facadeSquareness: 0.54,
+    threeTierBowl: false,
+    betawiGigiBalangFacade: false,
+    hasRetractableTrussRoof: false,
+    saddleRoofEnds: true,
+    facadeDayA: Color(0xFFDBEAFE),
+    facadeDayB: Color(0xFFCBD5E1),
+    facadeNightA: Color(0xFF172554),
+    facadeNightB: Color(0xFF1E293B),
+    finDayColor: Color(0xFFF8FAFC),
+    finNightColor: Color(0xFF3B82F6),
+    roofDayA: Color(0xFFF8FAFC),
+    roofDayB: Color(0xFFDBEAFE),
+    roofNightA: Color(0xFF1E3A8A),
+    roofNightB: Color(0xFF1E293B),
+    exteriorLedBands: [Colors.white, Color(0xFF2563EB), Color(0xFF38BDF8)],
+    plazaNightGlowColor: Color(0xFF2563EB),
+    seatMosaicDayColors: [
+      Color(0xFF2563EB),
+      Color(0xFF1D4ED8),
+      Color(0xFFF1F5F9),
+      Color(0xFFEAB308),
+      Color(0xFFDC2626),
+    ],
+    seatMosaicNightColors: [
+      Color(0xFF1D4ED8),
+      Color(0xFF1E40AF),
+      Color(0xFFCBD5E1),
+      Color(0xFFCA8A04),
+      Color(0xFFB91C1C),
+    ],
+    crowdSpeckleColors: [Color(0xFF3B82F6), Colors.white, Color(0xFF38BDF8)],
+    mezzanineAccentColor: Color(0xFF2563EB),
+    skyscraperScale: 0.42,
+    precinctGreeneryScale: 1.35,
+    wideNorthWaterfront: false,
+  );
+
+  static const Map<String, StadiumArchitectureSpec> _specs = {
+    'gbk': gbk,
+    'jis': jis,
+    'gbla': gbla,
+  };
+
+  static StadiumArchitectureSpec forStadium(String? stadiumId) =>
+      _specs[stadiumId] ?? gbk;
+
+  Color seatMosaicColor({
+    required int segmentIndex,
+    required int stepIndex,
+    required bool isDaylight,
+  }) {
+    final palette = isDaylight ? seatMosaicDayColors : seatMosaicNightColors;
+    final idx = (segmentIndex + stepIndex * 2) % palette.length;
+    return palette[idx];
+  }
+}
+
 /// Shared physical stadium tribune dimensions (single source of truth
 /// between booking coordinates, mini POV card, and 3D grandstand geometry).
 class StadiumTribuneMetrics {
@@ -1046,20 +1291,29 @@ class StadiumTribuneMetrics {
   static const double baseFrontSetback = 5.075;
   static const double baseSeatSetback = 6.00;
 
+  static double frontProximityOffsetFor(String stadiumId) =>
+      StadiumArchitectureSpec.forStadium(stadiumId).frontProximityOffset;
+
+  static double baseFrontSetbackFor(String stadiumId) =>
+      baseFrontSetback + frontProximityOffsetFor(stadiumId);
+
+  static double baseSeatSetbackFor(String stadiumId) =>
+      baseSeatSetback + frontProximityOffsetFor(stadiumId);
+
   static double floorYForRow(int rowIndex) =>
       frontPitchWallHeight + rowIndex * rowRise;
 
   static double eyeYForRow(int rowIndex) =>
       floorYForRow(rowIndex) + eyeHeightAboveFloor;
 
-  static double frontSetbackForRow(int rowIndex) =>
-      baseFrontSetback + rowIndex * rowRun;
+  static double frontSetbackForRow(int rowIndex, {String stadiumId = 'gbk'}) =>
+      baseFrontSetbackFor(stadiumId) + rowIndex * rowRun;
 
-  static double seatSetbackForRow(int rowIndex) =>
-      baseSeatSetback + rowIndex * rowRun;
+  static double seatSetbackForRow(int rowIndex, {String stadiumId = 'gbk'}) =>
+      baseSeatSetbackFor(stadiumId) + rowIndex * rowRun;
 
-  static double backSetbackForRow(int rowIndex) =>
-      frontSetbackForRow(rowIndex) + rowRun;
+  static double backSetbackForRow(int rowIndex, {String stadiumId = 'gbk'}) =>
+      frontSetbackForRow(rowIndex, stadiumId: stadiumId) + rowRun;
 
   static double halfSpanForSide(StandSide side) =>
       (side == StandSide.west || side == StandSide.east) ? 55.5 : 37.5;
@@ -1097,9 +1351,13 @@ class StadiumTribuneMetrics {
   }
 
   /// Normalizes any [seat.position3D] onto exact current tribune step height
-  /// and setback while preserving lateral position along the stand.
-  static SeatPosition3D eyePositionForSeat(SeatEntity seat, StandSide side) {
-    final setback = seatSetbackForRow(seat.rowIndex);
+  /// and stadium-specific setback while preserving lateral position along the stand.
+  static SeatPosition3D eyePositionForSeat(
+    SeatEntity seat,
+    StandSide side, {
+    String stadiumId = 'gbk',
+  }) {
+    final setback = seatSetbackForRow(seat.rowIndex, stadiumId: stadiumId);
     final eyeY = eyeYForRow(seat.rowIndex);
     switch (side) {
       case StandSide.west:
