@@ -245,39 +245,6 @@ class _SeatBookingPageState extends State<SeatBookingPage>
     _showNotice('Kode ${order.bookingCode} disalin ke clipboard');
   }
 
-  void _openVenuePickerSheet() {
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (ctx) => _StadiumVenuePickerSheet(
-        venues: _controller.venues,
-        matches: _controller.matches,
-        selectedVenueId:
-            _controller.selectedVenueId ?? _controller.match.stadiumId,
-        isDaylight: _homeDaylight,
-        formatIdr: _formatIdr,
-        onSelectVenue: (venueId) async {
-          Navigator.of(ctx).pop();
-          await _controller.selectVenue(venueId);
-          if (mounted) {
-            final v = _controller.match;
-            _showNotice(
-              'Stadion beralih ke ${v.venueShortCode} (${v.venueCity}).',
-            );
-          }
-        },
-        onSelectAllVenues: _phase != _ExperiencePhase.booking
-            ? () {
-                Navigator.of(ctx).pop();
-                _controller.selectVenue(null);
-              }
-            : null,
-        onClose: () => Navigator.of(ctx).pop(),
-      ),
-    );
-  }
-
   void _openGateWayfinder(OrderTicketEntity order) {
     final targetStand = _controller.standById(order.seats.first.standId);
     showModalBottomSheet<void>(
@@ -530,7 +497,7 @@ class _SeatBookingPageState extends State<SeatBookingPage>
 
                 // 2. Clean 2-Stage Navigation Pill Switcher
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
                   child: Container(
                     padding: const EdgeInsets.all(4),
                     decoration: BoxDecoration(
@@ -564,12 +531,21 @@ class _SeatBookingPageState extends State<SeatBookingPage>
                   ),
                 ),
 
-                // 3. Stage Content with Smooth Animated Transition
+                // 3. Stage Content with Smooth Top-Aligned Animated Transition
                 Expanded(
                   child: AnimatedSwitcher(
                     duration: const Duration(milliseconds: 260),
                     switchInCurve: Curves.easeOutCubic,
                     switchOutCurve: Curves.easeInCubic,
+                    layoutBuilder: (currentChild, previousChildren) {
+                      return Stack(
+                        alignment: Alignment.topCenter,
+                        children: <Widget>[
+                          ...previousChildren,
+                          if (currentChild != null) currentChild,
+                        ],
+                      );
+                    },
                     child: _activeStep == 0
                         ? _buildOverviewStage(stand, focusedSeat)
                         : _buildSeatSelectorStage(stand, focusedSeat),
@@ -640,17 +616,14 @@ class _SeatBookingPageState extends State<SeatBookingPage>
             venues: _controller.venues,
             selectedVenueId: _controller.selectedVenueId,
             onSelectVenue: (venueId) => _controller.selectVenue(venueId),
-            onOpenVenuePicker: _openVenuePickerSheet,
+            onSelectMatch: (selectedMatch) =>
+                _controller.selectMatch(selectedMatch),
             minPriceIdr: minPrice,
             myOrdersCount: _controller.myOrdersCount,
             onSkip: _skipIntroToHome,
             onToggleDayNight: () =>
                 setState(() => _homeDaylight = !_homeDaylight),
             onChooseSeats: _enterBookingFromHome,
-            onChooseMatch: (selectedMatch) {
-              _controller.selectMatch(selectedMatch);
-              _enterBookingFromHome();
-            },
             onOpenMyTickets: _openMyTicketsSheet,
           ),
         ],
@@ -661,88 +634,11 @@ class _SeatBookingPageState extends State<SeatBookingPage>
   Widget _buildOverviewStage(StadiumStand stand, SeatEntity? focusedSeat) {
     return SingleChildScrollView(
       key: const ValueKey('stage-overview'),
-      padding: const EdgeInsets.fromLTRB(16, 2, 16, 28),
+      padding: const EdgeInsets.fromLTRB(16, 2, 16, 16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Container(
-            margin: const EdgeInsets.only(bottom: 10),
-            padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
-            decoration: BoxDecoration(
-              color: AppTheme.surface,
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(
-                color: _controller.match.venueAccentColor.withValues(
-                  alpha: 0.35,
-                ),
-              ),
-            ),
-            child: Row(
-              children: [
-                Icon(
-                  Icons.stadium_outlined,
-                  size: 16,
-                  color: _controller.match.venueAccentColor,
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        _controller.match.stadiumName,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.w800,
-                          color: Colors.white,
-                        ),
-                      ),
-                      Text(
-                        '${_controller.match.venueCity} • ${_controller.match.countdownLabel}',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: 10,
-                          color: AppTheme.textSecondary,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 8),
-                OutlinedButton(
-                  key: const ValueKey('stage_switch_venue_button'),
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: AppTheme.accent,
-                    side: BorderSide(
-                      color: AppTheme.accent.withValues(alpha: 0.45),
-                    ),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 9,
-                      vertical: 6,
-                    ),
-                    minimumSize: Size.zero,
-                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                  ),
-                  onPressed: _openVenuePickerSheet,
-                  child: const Text(
-                    'Ganti Stadion',
-                    style: TextStyle(
-                      fontSize: 10.5,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-
-          // Dramatic Interactive 3D Stadium Bowl (roof lifts open to reveal pitch!)
+          // Interactive 3D Stadium Bowl
           RepaintBoundary(
             child: AnimatedBuilder(
               animation: _roofOpenController,
@@ -751,7 +647,7 @@ class _SeatBookingPageState extends State<SeatBookingPage>
                     (1.0 - Curves.easeOut.transform(_roofOpenController.value))
                         .clamp(0.0, 1.0);
                 return Stadium3DOverview(
-                  height: 248,
+                  height: 232,
                   stadiumId: _controller.match.stadiumId,
                   stands: _controller.stands,
                   selectedStand: stand,
@@ -769,15 +665,15 @@ class _SeatBookingPageState extends State<SeatBookingPage>
               },
             ),
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 10),
 
-          // Stand / Category Selector Cards
+          // Minimalist Horizontal Stand Selector Pills
           SizedBox(
-            height: 82,
+            height: 60,
             child: ListView.separated(
               scrollDirection: Axis.horizontal,
               itemCount: _controller.stands.length,
-              separatorBuilder: (_, __) => const SizedBox(width: 10),
+              separatorBuilder: (_, __) => const SizedBox(width: 8),
               itemBuilder: (context, index) {
                 final item = _controller.stands[index];
                 final isSelected = item.id == stand.id;
@@ -785,24 +681,24 @@ class _SeatBookingPageState extends State<SeatBookingPage>
 
                 return InkWell(
                   onTap: () => _controller.selectStand(item),
-                  borderRadius: BorderRadius.circular(16),
+                  borderRadius: BorderRadius.circular(14),
                   child: AnimatedContainer(
                     duration: const Duration(milliseconds: 180),
-                    width: 172,
+                    width: 150,
                     padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 10,
+                      horizontal: 11,
+                      vertical: 8,
                     ),
                     decoration: BoxDecoration(
                       color: isSelected
                           ? item.accentColor.withValues(alpha: 0.16)
                           : AppTheme.surface,
-                      borderRadius: BorderRadius.circular(16),
+                      borderRadius: BorderRadius.circular(14),
                       border: Border.all(
                         color: isSelected
                             ? item.accentColor
                             : Colors.white.withValues(alpha: 0.08),
-                        width: isSelected ? 1.6 : 1.0,
+                        width: isSelected ? 1.5 : 1.0,
                       ),
                     ),
                     child: Column(
@@ -812,31 +708,32 @@ class _SeatBookingPageState extends State<SeatBookingPage>
                         Row(
                           children: [
                             Container(
-                              width: 8,
-                              height: 8,
+                              width: 7,
+                              height: 7,
                               decoration: BoxDecoration(
                                 color: item.accentColor,
                                 shape: BoxShape.circle,
                               ),
                             ),
-                            const SizedBox(width: 6),
+                            const SizedBox(width: 5),
                             Expanded(
                               child: Text(
                                 item.shortCode,
+                                maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: const TextStyle(
-                                  fontSize: 12,
+                                  fontSize: 11.5,
                                   fontWeight: FontWeight.w800,
                                   color: AppTheme.textPrimary,
                                 ),
                               ),
                             ),
-                            Icon(Icons.star, size: 11, color: item.accentColor),
+                            Icon(Icons.star, size: 10, color: item.accentColor),
                             const SizedBox(width: 2),
                             Text(
                               item.viewRating.toStringAsFixed(1),
                               style: const TextStyle(
-                                fontSize: 10.5,
+                                fontSize: 10,
                                 fontWeight: FontWeight.w700,
                                 color: AppTheme.textSecondary,
                               ),
@@ -853,18 +750,18 @@ class _SeatBookingPageState extends State<SeatBookingPage>
                                 child: Text(
                                   _formatIdr(item.priceIdr),
                                   style: TextStyle(
-                                    fontSize: 12.5,
+                                    fontSize: 11.5,
                                     fontWeight: FontWeight.w800,
                                     color: item.accentColor,
                                   ),
                                 ),
                               ),
                             ),
-                            const SizedBox(width: 8),
+                            const SizedBox(width: 6),
                             Text(
                               '$available kursi',
                               style: const TextStyle(
-                                fontSize: 10.5,
+                                fontSize: 10,
                                 color: AppTheme.textSecondary,
                               ),
                             ),
@@ -877,46 +774,49 @@ class _SeatBookingPageState extends State<SeatBookingPage>
               },
             ),
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 10),
 
-          // Live "View from your seat" Card for the selected stand
-          if (focusedSeat != null)
+          // Compact Stand Summary + Quick 3D POV & Compare Access
+          if (focusedSeat != null) ...[
             _LiveMiniPovCard(
               stand: stand,
               seat: focusedSeat,
               match: _controller.match,
               standSeats: _controller.currentStandSeats,
               formattedPrice: _formatIdr(stand.priceIdr),
+              showSeatFocus: false,
               onOpenPov: () => _openPovPreview(focusedSeat),
               onComparePov: () => _openPovComparison(seatA: focusedSeat),
             ),
-          const SizedBox(height: 14),
+            const SizedBox(height: 10),
+          ],
 
-          // Drill-down Primary CTA into Step 2 (3D Seat Selector)
+          // Primary CTA to Step 2 (3D Seat Selector)
           SizedBox(
-            height: 50,
+            height: 48,
             child: FilledButton.icon(
               style: FilledButton.styleFrom(
                 backgroundColor: stand.accentColor,
                 foregroundColor: Colors.black,
                 shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(16),
+                  borderRadius: BorderRadius.circular(14),
                 ),
               ),
               onPressed: () => setState(() => _activeStep = 1),
-              icon: const Icon(Icons.event_seat_rounded, size: 19),
+              icon: const Icon(Icons.event_seat_rounded, size: 18),
               label: Text(
                 'Pilih Nomor Kursi di ${stand.shortCode}',
                 style: const TextStyle(
                   fontWeight: FontWeight.w800,
-                  fontSize: 14,
+                  fontSize: 13.5,
                 ),
               ),
             ),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 10),
           _CrowdSimulatorCard(
             controller: _controller,
+            compact: true,
             onBurstFeedback: (count) {
               if (count > 0) {
                 _showNotice(
@@ -933,11 +833,11 @@ class _SeatBookingPageState extends State<SeatBookingPage>
   Widget _buildSeatSelectorStage(StadiumStand stand, SeatEntity? focusedSeat) {
     return SingleChildScrollView(
       key: const ValueKey('stage-seats'),
-      padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+      padding: const EdgeInsets.fromLTRB(16, 2, 16, 16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // Live "View from your seat" Card synced with hovered/tapped seat
+          // Compact Focus Seat Strip synced with tapped/recommended seat
           if (focusedSeat != null) ...[
             _LiveMiniPovCard(
               stand: stand,
@@ -945,13 +845,14 @@ class _SeatBookingPageState extends State<SeatBookingPage>
               match: _controller.match,
               standSeats: _controller.currentStandSeats,
               formattedPrice: _formatIdr(stand.priceIdr),
+              showSeatFocus: true,
               onOpenPov: () => _openPovPreview(focusedSeat),
               onComparePov: () => _openPovComparison(seatA: focusedSeat),
             ),
-            const SizedBox(height: 10),
+            const SizedBox(height: 8),
           ],
 
-          // Smart Seat Finder Presets + Adjacent Pair + Compare B Pin
+          // Minimalist Smart Seat Finder Presets + Adjacent Pair
           _SmartSeatFinderBar(
             controller: _controller,
             onSeatRecommended: (_, __) {},
@@ -970,7 +871,7 @@ class _SeatBookingPageState extends State<SeatBookingPage>
               );
             },
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 8),
 
           // Sculpted 3D Perspective Tiered Seat Grid + 2D Toggle
           SeatMatrixGrid(
@@ -983,7 +884,7 @@ class _SeatBookingPageState extends State<SeatBookingPage>
             },
             onPreviewPovTapped: _openPovPreview,
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 8),
 
           _CrowdSimulatorCard(
             controller: _controller,
@@ -1040,7 +941,7 @@ class _MatchBroadcastHeader extends StatelessWidget {
     final awayCode = TeamVisualHelper.code(match.awayTeam);
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(8, 10, 10, 8),
+      padding: const EdgeInsets.fromLTRB(8, 6, 10, 6),
       child: Row(
         children: [
           IconButton(
@@ -1370,6 +1271,7 @@ class _LiveMiniPovCard extends StatelessWidget {
   final MatchInfo match;
   final List<SeatEntity> standSeats;
   final String formattedPrice;
+  final bool showSeatFocus;
   final VoidCallback onOpenPov;
   final VoidCallback? onComparePov;
 
@@ -1379,6 +1281,7 @@ class _LiveMiniPovCard extends StatelessWidget {
     required this.match,
     required this.standSeats,
     required this.formattedPrice,
+    this.showSeatFocus = true,
     required this.onOpenPov,
     this.onComparePov,
   });
@@ -1394,297 +1297,264 @@ class _LiveMiniPovCard extends StatelessWidget {
     final yaw = math.atan2(-p.x, -p.z);
     final pitch = math.atan2(-p.y, math.max(0.1, horiz));
 
+    final (String statusLabel, Color statusColor) = switch (seat.status) {
+      SeatStatus.available => ('Tersedia', AppTheme.primary),
+      SeatStatus.selected => ('Dipilih', AppTheme.primary),
+      SeatStatus.reserved => ('Dikunci', const Color(0xFFF59E0B)),
+      SeatStatus.sold => ('Terjual', AppTheme.textSecondary),
+    };
+
     return Container(
+      padding: const EdgeInsets.all(10),
       decoration: BoxDecoration(
         color: AppTheme.surfaceElevated,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.12)),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.10)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // Live 3D View from your seat preview window
-          GestureDetector(
-            onTap: onOpenPov,
-            child: ClipRRect(
-              borderRadius: const BorderRadius.vertical(
-                top: Radius.circular(20),
-              ),
-              child: SizedBox(
-                height: 122,
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    StadiumPovCanvas(
-                      camPos: p,
-                      yaw: yaw,
-                      pitch: pitch,
-                      fovDegrees: 72.0,
-                      currentStandSide: stand.side,
-                      currentSeat: seat,
-                      standSeats: standSeats,
-                      match: match,
-                      isDaylight: true,
-                    ),
-                    Positioned.fill(
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          gradient: LinearGradient(
-                            begin: Alignment.topCenter,
-                            end: Alignment.bottomCenter,
-                            colors: [
-                              Colors.black.withValues(alpha: 0.12),
-                              Colors.black.withValues(alpha: 0.56),
-                            ],
-                          ),
+          Row(
+            children: [
+              // Compact Live 3D View Thumbnail
+              GestureDetector(
+                onTap: onOpenPov,
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(10),
+                  child: SizedBox(
+                    width: 86,
+                    height: 58,
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        StadiumPovCanvas(
+                          camPos: p,
+                          yaw: yaw,
+                          pitch: pitch,
+                          fovDegrees: 72.0,
+                          currentStandSide: stand.side,
+                          currentSeat: seat,
+                          standSeats: standSeats,
+                          match: match,
+                          isDaylight: true,
                         ),
-                      ),
-                    ),
-                    Positioned(
-                      left: 12,
-                      top: 10,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 4,
-                        ),
-                        decoration: BoxDecoration(
-                          color: Colors.black.withValues(alpha: 0.55),
-                          borderRadius: BorderRadius.circular(999),
-                        ),
-                        child: Text(
-                          '${stand.sectorCode} • ${seat.tierLabel}',
-                          style: const TextStyle(
-                            fontSize: 10,
-                            fontWeight: FontWeight.w700,
-                            color: Colors.white,
-                          ),
-                        ),
-                      ),
-                    ),
-                    if (onComparePov != null)
-                      Positioned(
-                        right: 10,
-                        top: 8,
-                        child: InkWell(
-                          key: const ValueKey('compare_pov_button'),
-                          onTap: onComparePov,
-                          borderRadius: BorderRadius.circular(999),
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 9,
-                              vertical: 4.5,
-                            ),
+                        Positioned.fill(
+                          child: DecoratedBox(
                             decoration: BoxDecoration(
-                              color: Colors.black.withValues(alpha: 0.68),
-                              borderRadius: BorderRadius.circular(999),
-                              border: Border.all(
-                                color: AppTheme.accent.withValues(alpha: 0.65),
+                              gradient: LinearGradient(
+                                begin: Alignment.topCenter,
+                                end: Alignment.bottomCenter,
+                                colors: [
+                                  Colors.transparent,
+                                  Colors.black.withValues(alpha: 0.45),
+                                ],
                               ),
                             ),
-                            child: const Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(
-                                  Icons.compare_arrows_rounded,
-                                  size: 13,
-                                  color: AppTheme.accent,
-                                ),
-                                SizedBox(width: 4),
-                                Text(
-                                  'Bandingkan',
-                                  style: TextStyle(
-                                    fontSize: 10.5,
-                                    fontWeight: FontWeight.w800,
-                                    color: Colors.white,
-                                  ),
-                                ),
-                              ],
+                          ),
+                        ),
+                        Positioned(
+                          left: 5,
+                          bottom: 4,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 5,
+                              vertical: 1.5,
+                            ),
+                            decoration: BoxDecoration(
+                              color: Colors.black.withValues(alpha: 0.65),
+                              borderRadius: BorderRadius.circular(999),
+                            ),
+                            child: const Text(
+                              '360°',
+                              style: TextStyle(
+                                fontSize: 8.5,
+                                fontWeight: FontWeight.w800,
+                                color: Colors.white,
+                              ),
                             ),
                           ),
                         ),
-                      ),
-                    Positioned(
-                      left: 12,
-                      bottom: 10,
-                      child: Row(
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (showSeatFocus) ...[
+                      Row(
                         children: [
-                          Container(
-                            width: 7,
-                            height: 7,
-                            decoration: const BoxDecoration(
-                              color: AppTheme.primary,
-                              shape: BoxShape.circle,
+                          Flexible(
+                            child: Text(
+                              'Kursi ${seat.displayCode}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.w800,
+                                color: Colors.white,
+                              ),
                             ),
                           ),
                           const SizedBox(width: 6),
-                          const Text(
-                            'View from your seat',
-                            style: TextStyle(
-                              fontSize: 11.5,
-                              fontWeight: FontWeight.w700,
-                              color: Colors.white,
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 6,
+                              vertical: 2,
+                            ),
+                            decoration: BoxDecoration(
+                              color: statusColor.withValues(alpha: 0.16),
+                              borderRadius: BorderRadius.circular(999),
+                              border: Border.all(
+                                color: statusColor.withValues(alpha: 0.45),
+                              ),
+                            ),
+                            child: Text(
+                              statusLabel,
+                              style: TextStyle(
+                                fontSize: 9,
+                                fontWeight: FontWeight.w800,
+                                color: statusColor,
+                              ),
                             ),
                           ),
                         ],
                       ),
-                    ),
-                    Positioned(
-                      right: 10,
-                      bottom: 8,
-                      child: FilledButton.icon(
-                        style: FilledButton.styleFrom(
-                          backgroundColor: Colors.white.withValues(alpha: 0.94),
-                          foregroundColor: const Color(0xFF0F172A),
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 6,
-                          ),
-                          minimumSize: Size.zero,
-                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(999),
-                          ),
+                      const SizedBox(height: 2),
+                      Text(
+                        '${stand.shortCode} • ${seat.tierLabel} • Gate ${stand.gateLabel}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 10.5,
+                          color: AppTheme.textSecondary,
                         ),
-                        onPressed: onOpenPov,
-                        icon: const Icon(Icons.threesixty, size: 15),
-                        label: const Text(
-                          'POV 3D',
-                          style: TextStyle(
-                            fontWeight: FontWeight.w800,
-                            fontSize: 11.5,
-                          ),
+                      ),
+                    ] else ...[
+                      Text(
+                        stand.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w800,
+                          color: Colors.white,
                         ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        '${stand.sectorCode} • Gate ${stand.gateLabel}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 10.5,
+                          color: AppTheme.textSecondary,
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: 3),
+                    Text(
+                      formattedPrice,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w800,
+                        color: showSeatFocus
+                            ? AppTheme.accent
+                            : stand.accentColor,
                       ),
                     ),
                   ],
                 ),
               ),
-            ),
+            ],
           ),
-
-          // Ticket Block / Row / Seat / Gate Metadata Row (Overflow-Safe)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(14, 12, 14, 13),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        stand.name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w800,
-                          color: AppTheme.textPrimary,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Text(
-                      seat.tierLabel,
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w700,
-                        color: stand.accentColor,
-                      ),
-                    ),
-                  ],
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  showSeatFocus
+                      ? 'Ketuk kursi atau intip pandangan 3D'
+                      : 'Lihat sudut pandang dari tribun ini',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 10,
+                    color: AppTheme.textSecondary,
+                  ),
                 ),
-                const SizedBox(height: 10),
-                Row(
-                  children: [
-                    Expanded(
-                      flex: 3,
-                      child: _TicketMetaCol(
-                        label: 'TRIBUN',
-                        value: stand.shortCode,
+              ),
+              if (onComparePov != null) ...[
+                const SizedBox(width: 6),
+                InkWell(
+                  key: const ValueKey('compare_pov_button'),
+                  onTap: onComparePov,
+                  borderRadius: BorderRadius.circular(999),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 9,
+                      vertical: 5,
+                    ),
+                    decoration: BoxDecoration(
+                      color: AppTheme.background,
+                      borderRadius: BorderRadius.circular(999),
+                      border: Border.all(
+                        color: AppTheme.accent.withValues(alpha: 0.45),
                       ),
                     ),
-                    Expanded(
-                      flex: 2,
-                      child: _TicketMetaCol(
-                        label: 'BARIS',
-                        value: seat.rowLabel,
-                      ),
-                    ),
-                    Expanded(
-                      flex: 2,
-                      child: _TicketMetaCol(
-                        label: 'KURSI',
-                        value: '${seat.seatNumber}',
-                      ),
-                    ),
-                    Expanded(
-                      flex: 2,
-                      child: _TicketMetaCol(
-                        label: 'GATE',
-                        value: stand.gateLabel,
-                      ),
-                    ),
-                    Expanded(
-                      flex: 4,
-                      child: Align(
-                        alignment: Alignment.centerRight,
-                        child: FittedBox(
-                          fit: BoxFit.scaleDown,
-                          child: Text(
-                            formattedPrice,
-                            style: const TextStyle(
-                              fontSize: 15,
-                              fontWeight: FontWeight.w800,
-                              color: AppTheme.accent,
-                            ),
+                    child: const Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.compare_arrows_rounded,
+                          size: 12.5,
+                          color: AppTheme.accent,
+                        ),
+                        SizedBox(width: 4),
+                        Text(
+                          'Bandingkan',
+                          style: TextStyle(
+                            fontSize: 10,
+                            fontWeight: FontWeight.w800,
+                            color: Colors.white,
                           ),
                         ),
-                      ),
+                      ],
                     ),
-                  ],
+                  ),
                 ),
               ],
-            ),
+              const SizedBox(width: 6),
+              FilledButton.icon(
+                style: FilledButton.styleFrom(
+                  backgroundColor: Colors.white.withValues(alpha: 0.94),
+                  foregroundColor: const Color(0xFF0F172A),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 5,
+                  ),
+                  minimumSize: Size.zero,
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                ),
+                onPressed: onOpenPov,
+                icon: const Icon(Icons.threesixty, size: 13.5),
+                label: const Text(
+                  'POV 3D',
+                  style: TextStyle(fontWeight: FontWeight.w800, fontSize: 10.5),
+                ),
+              ),
+            ],
           ),
         ],
       ),
-    );
-  }
-}
-
-class _TicketMetaCol extends StatelessWidget {
-  final String label;
-  final String value;
-
-  const _TicketMetaCol({required this.label, required this.value});
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          label,
-          style: const TextStyle(
-            fontSize: 9,
-            fontWeight: FontWeight.w700,
-            color: AppTheme.textSecondary,
-            letterSpacing: 0.6,
-          ),
-        ),
-        const SizedBox(height: 2),
-        Text(
-          value,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: const TextStyle(
-            fontSize: 13.5,
-            fontWeight: FontWeight.w800,
-            color: AppTheme.textPrimary,
-          ),
-        ),
-      ],
     );
   }
 }
@@ -3985,11 +3855,11 @@ class _SmartSeatFinderBar extends StatelessWidget {
     final focused = controller.focusedSeatForPov;
 
     return Container(
-      padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+      padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
       decoration: BoxDecoration(
         color: AppTheme.surface,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.10)),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -3998,15 +3868,17 @@ class _SmartSeatFinderBar extends StatelessWidget {
             children: [
               const Icon(
                 Icons.auto_awesome_rounded,
-                size: 15,
+                size: 13.5,
                 color: AppTheme.vipGold,
               ),
-              const SizedBox(width: 6),
+              const SizedBox(width: 5),
               const Expanded(
                 child: Text(
-                  'Cari Kursi Cerdas',
+                  'Cari Cepat',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    fontSize: 12,
+                    fontSize: 11.5,
                     fontWeight: FontWeight.w800,
                     color: Colors.white,
                   ),
@@ -4019,13 +3891,13 @@ class _SmartSeatFinderBar extends StatelessWidget {
                 child: Container(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 8,
-                    vertical: 4,
+                    vertical: 3.5,
                   ),
                   decoration: BoxDecoration(
                     color: AppTheme.accent.withValues(alpha: 0.14),
                     borderRadius: BorderRadius.circular(999),
                     border: Border.all(
-                      color: AppTheme.accent.withValues(alpha: 0.45),
+                      color: AppTheme.accent.withValues(alpha: 0.4),
                     ),
                   ),
                   child: const Row(
@@ -4033,14 +3905,14 @@ class _SmartSeatFinderBar extends StatelessWidget {
                     children: [
                       Icon(
                         Icons.people_alt_outlined,
-                        size: 12,
+                        size: 11.5,
                         color: AppTheme.accent,
                       ),
                       SizedBox(width: 4),
                       Text(
                         '2 Berdampingan',
                         style: TextStyle(
-                          fontSize: 10,
+                          fontSize: 9.5,
                           fontWeight: FontWeight.w800,
                           color: AppTheme.accent,
                         ),
@@ -4051,7 +3923,7 @@ class _SmartSeatFinderBar extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 6),
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,
             child: Row(
@@ -4076,8 +3948,8 @@ class _SmartSeatFinderBar extends StatelessWidget {
                     borderRadius: BorderRadius.circular(999),
                     child: Container(
                       padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 5.5,
+                        horizontal: 9,
+                        vertical: 4.5,
                       ),
                       decoration: BoxDecoration(
                         color: active
@@ -4100,7 +3972,7 @@ class _SmartSeatFinderBar extends StatelessWidget {
                           if (isAccessiblePreset) ...[
                             Icon(
                               Icons.accessible_rounded,
-                              size: 12,
+                              size: 11.5,
                               color: active
                                   ? activeAccent
                                   : const Color(0xFF67E8F9),
@@ -4110,7 +3982,7 @@ class _SmartSeatFinderBar extends StatelessWidget {
                           Text(
                             preset.label,
                             style: TextStyle(
-                              fontSize: 10.5,
+                              fontSize: 10,
                               fontWeight: FontWeight.w700,
                               color: active
                                   ? activeAccent
@@ -4128,9 +4000,9 @@ class _SmartSeatFinderBar extends StatelessWidget {
             ),
           ),
           if (note != null && focused != null) ...[
-            const SizedBox(height: 8),
+            const SizedBox(height: 6),
             Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
               decoration: BoxDecoration(
                 color: AppTheme.background,
                 borderRadius: BorderRadius.circular(10),
@@ -4143,10 +4015,10 @@ class _SmartSeatFinderBar extends StatelessWidget {
                   Expanded(
                     child: Text(
                       note,
-                      maxLines: 2,
+                      maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
-                        fontSize: 10.5,
+                        fontSize: 10,
                         fontWeight: FontWeight.w700,
                         color: Colors.white,
                       ),
@@ -4157,7 +4029,7 @@ class _SmartSeatFinderBar extends StatelessWidget {
                     key: const ValueKey('pin_compare_b_button'),
                     onTap: () =>
                         onPinCompare(focused, controller.selectedStand),
-                    borderRadius: BorderRadius.circular(8),
+                    borderRadius: BorderRadius.circular(7),
                     child: Container(
                       padding: const EdgeInsets.symmetric(
                         horizontal: 7,
@@ -4165,12 +4037,12 @@ class _SmartSeatFinderBar extends StatelessWidget {
                       ),
                       decoration: BoxDecoration(
                         color: AppTheme.accent.withValues(alpha: 0.16),
-                        borderRadius: BorderRadius.circular(8),
+                        borderRadius: BorderRadius.circular(7),
                       ),
                       child: const Text(
                         'Set B',
                         style: TextStyle(
-                          fontSize: 10,
+                          fontSize: 9.5,
                           fontWeight: FontWeight.w800,
                           color: AppTheme.accent,
                         ),
@@ -4181,7 +4053,7 @@ class _SmartSeatFinderBar extends StatelessWidget {
                   InkWell(
                     key: const ValueKey('select_recommended_seat_button'),
                     onTap: () => onSelectRecommendedSeat(focused),
-                    borderRadius: BorderRadius.circular(8),
+                    borderRadius: BorderRadius.circular(7),
                     child: Container(
                       padding: const EdgeInsets.symmetric(
                         horizontal: 8,
@@ -4189,14 +4061,14 @@ class _SmartSeatFinderBar extends StatelessWidget {
                       ),
                       decoration: BoxDecoration(
                         color: AppTheme.primary,
-                        borderRadius: BorderRadius.circular(8),
+                        borderRadius: BorderRadius.circular(7),
                       ),
                       child: Text(
                         focused.status == SeatStatus.selected
                             ? 'Terpilih'
                             : 'Pilih',
                         style: const TextStyle(
-                          fontSize: 10,
+                          fontSize: 9.5,
                           fontWeight: FontWeight.w900,
                           color: Colors.black,
                         ),
@@ -4400,420 +4272,108 @@ class _CrowdSimulatorCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final running = controller.isCrowdSimulatorRunning;
     final events = controller.simulatedEventsCount;
-    final activity =
-        controller.lastSimulatorActivity ??
-        'Uji rebutan kursi & kunci real-time di ${controller.match.venueShortCode}';
 
     return Container(
-      padding: EdgeInsets.fromLTRB(12, compact ? 8 : 10, 12, compact ? 8 : 10),
+      padding: EdgeInsets.symmetric(horizontal: 10, vertical: compact ? 7 : 9),
       decoration: BoxDecoration(
         color: running
             ? AppTheme.vipGold.withValues(alpha: 0.08)
             : AppTheme.surface,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(12),
         border: Border.all(
           color: running
-              ? AppTheme.vipGold.withValues(alpha: 0.55)
-              : Colors.white.withValues(alpha: 0.10),
+              ? AppTheme.vipGold.withValues(alpha: 0.45)
+              : Colors.white.withValues(alpha: 0.08),
         ),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+      child: Row(
         children: [
-          Row(
-            children: [
-              Icon(
-                running ? Icons.sensors_rounded : Icons.groups_2_outlined,
-                size: 16,
-                color: running ? AppTheme.vipGold : AppTheme.accent,
-              ),
-              const SizedBox(width: 7),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text(
-                      'Simulator Pembeli Real-Time',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w800,
-                        color: Colors.white,
-                      ),
-                    ),
-                    Text(
-                      activity,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 10.5,
-                        color: AppTheme.textSecondary,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 6),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-                decoration: BoxDecoration(
-                  color: (running ? AppTheme.vipGold : Colors.white).withValues(
-                    alpha: 0.12,
-                  ),
-                  borderRadius: BorderRadius.circular(999),
-                ),
-                child: Text(
-                  running ? 'LIVE • $events' : '$events ev',
-                  style: TextStyle(
-                    fontSize: 9.5,
-                    fontWeight: FontWeight.w800,
-                    color: running ? AppTheme.vipGold : AppTheme.textSecondary,
-                  ),
-                ),
-              ),
-            ],
+          Icon(
+            running ? Icons.sensors_rounded : Icons.groups_2_outlined,
+            size: 14.5,
+            color: running ? AppTheme.vipGold : AppTheme.textSecondary,
           ),
-          const SizedBox(height: 8),
-          Row(
-            children: [
-              Expanded(
-                child: OutlinedButton.icon(
-                  key: const ValueKey('crowd_simulator_toggle'),
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: running ? AppTheme.vipGold : Colors.white,
-                    side: BorderSide(
-                      color: (running ? AppTheme.vipGold : Colors.white)
-                          .withValues(alpha: 0.28),
-                    ),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 8,
-                    ),
-                    minimumSize: Size.zero,
-                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                  ),
-                  onPressed: controller.toggleCrowdSimulator,
-                  icon: Icon(
-                    running ? Icons.pause_rounded : Icons.play_arrow_rounded,
-                    size: 15,
-                  ),
-                  label: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Text(
-                      running ? 'Hentikan Demo' : 'Demo Crowd',
-                      style: const TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
-                ),
+          const SizedBox(width: 6),
+          const Expanded(
+            child: Text(
+              'Demo Ramai',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w700,
+                color: AppTheme.textSecondary,
               ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: FilledButton.icon(
-                  key: const ValueKey('crowd_simulator_burst'),
-                  style: FilledButton.styleFrom(
-                    backgroundColor: AppTheme.accent.withValues(alpha: 0.16),
-                    foregroundColor: AppTheme.accent,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 8,
-                    ),
-                    minimumSize: Size.zero,
-                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                  ),
-                  onPressed: () async {
-                    final n = await controller.triggerCrowdBurst(count: 4);
-                    onBurstFeedback?.call(n);
-                  },
-                  icon: const Icon(Icons.bolt_rounded, size: 15),
-                  label: const FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Text(
-                      'Simulasi Ramai +4',
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _StadiumVenuePickerSheet extends StatelessWidget {
-  final List<StadiumVenueInfo> venues;
-  final List<MatchInfo> matches;
-  final String? selectedVenueId;
-  final bool isDaylight;
-  final String Function(int amount) formatIdr;
-  final ValueChanged<String> onSelectVenue;
-  final VoidCallback? onSelectAllVenues;
-  final VoidCallback onClose;
-
-  const _StadiumVenuePickerSheet({
-    required this.venues,
-    required this.matches,
-    required this.selectedVenueId,
-    required this.isDaylight,
-    required this.formatIdr,
-    required this.onSelectVenue,
-    this.onSelectAllVenues,
-    required this.onClose,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final Color sheetBg = isDaylight
-        ? Colors.white.withValues(alpha: 0.96)
-        : AppTheme.surface;
-    final Color sheetBorder = isDaylight
-        ? const Color(0xFFCBD5E1)
-        : Colors.white.withValues(alpha: 0.14);
-    final Color handleColor = isDaylight
-        ? const Color(0xFFCBD5E1)
-        : Colors.white24;
-    final Color titleColor = isDaylight
-        ? const Color(0xFF0F172A)
-        : Colors.white;
-    final Color headerAccent = isDaylight
-        ? const Color(0xFF1D4ED8)
-        : AppTheme.accent;
-    final Color secondaryText = isDaylight
-        ? const Color(0xFF475569)
-        : AppTheme.textSecondary;
-    final Color dividerColor = isDaylight
-        ? const Color(0xFFE2E8F0)
-        : Colors.white12;
-
-    return Container(
-      key: const ValueKey('venue_picker_sheet_container'),
-      margin: const EdgeInsets.fromLTRB(12, 24, 12, 16),
-      constraints: BoxConstraints(
-        maxHeight: MediaQuery.sizeOf(context).height * 0.80,
-      ),
-      decoration: BoxDecoration(
-        color: sheetBg,
-        borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: sheetBorder),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: isDaylight ? 0.18 : 0.45),
-            blurRadius: 24,
-            offset: const Offset(0, 8),
-          ),
-        ],
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 10, 10),
-            child: Column(
-              children: [
-                Container(
-                  width: 40,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: handleColor,
-                    borderRadius: BorderRadius.circular(2),
-                  ),
-                ),
-                const SizedBox(height: 10),
-                Row(
-                  children: [
-                    Icon(Icons.stadium_outlined, color: headerAccent, size: 19),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        'Pilih Stadion Pertandingan',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 15.5,
-                          fontWeight: FontWeight.w800,
-                          color: titleColor,
-                        ),
-                      ),
-                    ),
-                    if (onSelectAllVenues != null)
-                      TextButton(
-                        key: const ValueKey('venue_picker_show_all_button'),
-                        onPressed: onSelectAllVenues,
-                        child: Text(
-                          'Semua',
-                          style: TextStyle(
-                            fontSize: 11.5,
-                            fontWeight: FontWeight.w700,
-                            color: headerAccent,
-                          ),
-                        ),
-                      ),
-                    IconButton(
-                      style: IconButton.styleFrom(
-                        minimumSize: const Size(30, 30),
-                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                      ),
-                      onPressed: onClose,
-                      icon: Icon(
-                        Icons.close_rounded,
-                        color: secondaryText,
-                        size: 20,
-                      ),
-                    ),
-                  ],
-                ),
-              ],
             ),
           ),
-          Divider(height: 1, color: dividerColor),
-          Flexible(
-            child: ListView.separated(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 18),
-              shrinkWrap: true,
-              itemCount: venues.length,
-              separatorBuilder: (_, __) => const SizedBox(height: 10),
-              itemBuilder: (context, index) {
-                final venue = venues[index];
-                final isSelected = selectedVenueId == venue.id;
-                final venueMatches = matches
-                    .where((m) => m.stadiumId == venue.id)
-                    .toList();
-                final Color cardBg = isSelected
-                    ? Color.alphaBlend(
-                        venue.accentColor.withValues(
-                          alpha: isDaylight ? 0.10 : 0.12,
-                        ),
-                        isDaylight ? Colors.white : AppTheme.surface,
-                      )
-                    : (isDaylight
-                          ? const Color(0xFFF1F5F9)
-                          : AppTheme.background);
-                final Color cardBorder = isSelected
-                    ? venue.accentColor
-                    : (isDaylight
-                          ? const Color(0xFFE2E8F0)
-                          : Colors.white.withValues(alpha: 0.12));
-                final Color venueStatColor = isDaylight
-                    ? Color.lerp(
-                        venue.accentColor,
-                        const Color(0xFF0F172A),
-                        0.24,
-                      )!
-                    : venue.accentColor;
-
-                return InkWell(
-                  key: ValueKey('venue_picker_card_${venue.id}'),
-                  onTap: () => onSelectVenue(venue.id),
-                  borderRadius: BorderRadius.circular(16),
-                  child: Container(
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: cardBg,
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(
-                        color: cardBorder,
-                        width: isSelected ? 1.5 : 1.0,
-                      ),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 8,
-                                vertical: 4,
-                              ),
-                              decoration: BoxDecoration(
-                                color: venue.accentColor,
-                                borderRadius: BorderRadius.circular(8),
-                              ),
-                              child: Text(
-                                venue.shortCode,
-                                style: const TextStyle(
-                                  fontSize: 10.5,
-                                  fontWeight: FontWeight.w900,
-                                  color: Colors.black,
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    venue.name,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      fontSize: 13,
-                                      fontWeight: FontWeight.w800,
-                                      color: titleColor,
-                                    ),
-                                  ),
-                                  Text(
-                                    '${venue.city} • ${venue.capacityLabel}',
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      fontSize: 10.5,
-                                      color: secondaryText,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            const SizedBox(width: 6),
-                            Icon(
-                              isSelected
-                                  ? Icons.check_circle_rounded
-                                  : Icons.arrow_forward_ios_rounded,
-                              size: isSelected ? 18 : 13,
-                              color: isSelected
-                                  ? venue.accentColor
-                                  : secondaryText,
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 8),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                '${venueMatches.length} Laga aktif • Mulai ${formatIdr(venue.minPriceIdr)}',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w700,
-                                  color: venueStatColor,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-                );
-              },
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2.5),
+            decoration: BoxDecoration(
+              color: (running ? AppTheme.vipGold : Colors.white).withValues(
+                alpha: 0.10,
+              ),
+              borderRadius: BorderRadius.circular(999),
+            ),
+            child: Text(
+              running ? 'LIVE • $events' : '$events ev',
+              style: TextStyle(
+                fontSize: 9,
+                fontWeight: FontWeight.w800,
+                color: running ? AppTheme.vipGold : AppTheme.textSecondary,
+              ),
+            ),
+          ),
+          const SizedBox(width: 6),
+          OutlinedButton.icon(
+            key: const ValueKey('crowd_simulator_toggle'),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: running ? AppTheme.vipGold : Colors.white,
+              side: BorderSide(
+                color: (running ? AppTheme.vipGold : Colors.white).withValues(
+                  alpha: 0.24,
+                ),
+              ),
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+              minimumSize: Size.zero,
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(8),
+              ),
+            ),
+            onPressed: controller.toggleCrowdSimulator,
+            icon: Icon(
+              running ? Icons.pause_rounded : Icons.play_arrow_rounded,
+              size: 13.5,
+            ),
+            label: Text(
+              running ? 'Stop' : 'Demo',
+              style: const TextStyle(
+                fontSize: 10.5,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+          const SizedBox(width: 5),
+          FilledButton.icon(
+            key: const ValueKey('crowd_simulator_burst'),
+            style: FilledButton.styleFrom(
+              backgroundColor: AppTheme.accent.withValues(alpha: 0.16),
+              foregroundColor: AppTheme.accent,
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+              minimumSize: Size.zero,
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(8),
+              ),
+            ),
+            onPressed: () async {
+              final n = await controller.triggerCrowdBurst(count: 4);
+              onBurstFeedback?.call(n);
+            },
+            icon: const Icon(Icons.bolt_rounded, size: 13),
+            label: const Text(
+              '+4',
+              style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800),
             ),
           ),
         ],

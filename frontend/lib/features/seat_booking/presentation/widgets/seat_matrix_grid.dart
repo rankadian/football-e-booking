@@ -98,27 +98,19 @@ class _SeatMatrixGridState extends State<SeatMatrixGrid> {
     return null;
   }
 
-  String _formatShortIdr(int amount) {
-    if (amount >= 1000000) {
-      final jt = amount / 1000000;
-      return 'Rp ${jt.toStringAsFixed(jt % 1 == 0 ? 0 : 2)}jt';
-    }
-    return 'Rp ${(amount / 1000).round()}rb';
-  }
-
   @override
   Widget build(BuildContext context) {
     return Container(
       decoration: BoxDecoration(
         color: AppTheme.surface,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.09)),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
       ),
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.all(11),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // Top Toolbar: Tier Switcher + 3D/2D Mode Switch
+          // Minimalist Toolbar: Compact Tier Filter + 3D/2D Mode Switch
           Row(
             children: [
               Expanded(
@@ -127,7 +119,7 @@ class _SeatMatrixGridState extends State<SeatMatrixGrid> {
                   child: Row(
                     children: [
                       _TierChip(
-                        label: 'Semua Baris',
+                        label: 'Semua',
                         isSelected: _tierFilter == _TierFilter.all,
                         onTap: () => setState(() {
                           _tierFilter = _TierFilter.all;
@@ -135,9 +127,9 @@ class _SeatMatrixGridState extends State<SeatMatrixGrid> {
                           _panY = 0;
                         }),
                       ),
-                      const SizedBox(width: 6),
+                      const SizedBox(width: 5),
                       _TierChip(
-                        label: 'Lower (A–D)',
+                        label: 'Lower',
                         isSelected: _tierFilter == _TierFilter.lower,
                         onTap: () => setState(() {
                           _tierFilter = _TierFilter.lower;
@@ -145,9 +137,9 @@ class _SeatMatrixGridState extends State<SeatMatrixGrid> {
                           _panY = 0;
                         }),
                       ),
-                      const SizedBox(width: 6),
+                      const SizedBox(width: 5),
                       _TierChip(
-                        label: 'Upper (E–H)',
+                        label: 'Upper',
                         isSelected: _tierFilter == _TierFilter.upper,
                         onTap: () => setState(() {
                           _tierFilter = _TierFilter.upper;
@@ -162,15 +154,15 @@ class _SeatMatrixGridState extends State<SeatMatrixGrid> {
               const SizedBox(width: 8),
               InkWell(
                 onTap: () => setState(() => _is3DMode = !_is3DMode),
-                borderRadius: BorderRadius.circular(10),
+                borderRadius: BorderRadius.circular(9),
                 child: Container(
                   padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 6,
+                    horizontal: 9,
+                    vertical: 5.5,
                   ),
                   decoration: BoxDecoration(
                     color: AppTheme.surfaceElevated,
-                    borderRadius: BorderRadius.circular(10),
+                    borderRadius: BorderRadius.circular(9),
                     border: Border.all(
                       color: AppTheme.accent.withValues(alpha: 0.45),
                     ),
@@ -180,14 +172,14 @@ class _SeatMatrixGridState extends State<SeatMatrixGrid> {
                     children: [
                       Icon(
                         _is3DMode ? Icons.view_in_ar : Icons.grid_view_rounded,
-                        size: 14,
+                        size: 13.5,
                         color: AppTheme.accent,
                       ),
                       const SizedBox(width: 5),
                       Text(
                         _is3DMode ? '3D Tier' : '2D Grid',
                         style: const TextStyle(
-                          fontSize: 11,
+                          fontSize: 10.5,
                           fontWeight: FontWeight.w700,
                           color: AppTheme.textPrimary,
                         ),
@@ -198,19 +190,19 @@ class _SeatMatrixGridState extends State<SeatMatrixGrid> {
               ),
             ],
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 9),
 
           if (_is3DMode)
             _build3DPerspectiveStand()
           else
             _build2DMatrixFallback(),
 
-          const SizedBox(height: 12),
+          const SizedBox(height: 9),
 
-          // Legend
+          // Compact Legend
           const Wrap(
-            spacing: 14,
-            runSpacing: 8,
+            spacing: 11,
+            runSpacing: 6,
             alignment: WrapAlignment.center,
             children: [
               _LegendItem(
@@ -226,14 +218,14 @@ class _SeatMatrixGridState extends State<SeatMatrixGrid> {
               _LegendItem(
                 color: AppTheme.vipGold,
                 border: Color(0xFFFDE68A),
-                label: 'Fokus POV',
+                label: 'Fokus',
               ),
               _LegendItem(color: Color(0xFF92400E), label: 'Dikunci'),
               _LegendItem(color: AppTheme.occupied, label: 'Terjual'),
               _LegendItem(
                 color: Color(0xFF0891B2),
                 border: Color(0xFF67E8F9),
-                label: 'Kursi Difabel',
+                label: 'Difabel',
               ),
             ],
           ),
@@ -244,602 +236,465 @@ class _SeatMatrixGridState extends State<SeatMatrixGrid> {
 
   Widget _build3DPerspectiveStand() {
     final visibleRows = _visibleRowIndices;
-    final activeSeat = widget.focusedSeat;
-    final totalCols = widget.stand.seatsPerRow;
-    final quarterCols = math.max(1, totalCols ~/ 4);
-    const double quickPanOffset = 148.0;
-    String rowLabelForIdx(int rowIdx) {
-      for (final s in widget.seats) {
-        if (s.rowIndex == rowIdx) return s.rowLabel;
-      }
-      return String.fromCharCode(65 + rowIdx);
-    }
-
-    final topRowLabel = visibleRows.isEmpty
-        ? 'H'
-        : rowLabelForIdx(visibleRows.last);
-    final bottomRowLabel = visibleRows.isEmpty
-        ? 'A'
-        : rowLabelForIdx(visibleRows.first);
-    final String statusLabel = switch (activeSeat?.status) {
-      SeatStatus.available => 'Tersedia',
-      SeatStatus.selected => 'Dipilih',
-      SeatStatus.reserved => 'Dikunci',
-      SeatStatus.sold => 'Terjual',
-      null => '',
-    };
-    final Color statusDotColor = switch (activeSeat?.status) {
-      SeatStatus.available => const Color(0xFF10B981),
-      SeatStatus.selected => AppTheme.primary,
-      SeatStatus.reserved => const Color(0xFFF97316),
-      SeatStatus.sold => const Color(0xFF64748B),
-      null => AppTheme.accent,
-    };
+    final bool isMovedOrZoomed =
+        _panX.abs() > 8 ||
+        _panY.abs() > 8 ||
+        (_zoom - _defaultZoom).abs() > 0.12;
 
     return Container(
-      height: 476,
+      height: 356,
       decoration: BoxDecoration(
         gradient: const LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
           colors: [Color(0xFF091224), Color(0xFF0E1B33), Color(0xFF081421)],
         ),
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.12)),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.10)),
       ),
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(18),
-        child: Column(
+        borderRadius: BorderRadius.circular(14),
+        child: Stack(
           children: [
-            // Docked Top Seat Info Bar (0% obstruction over 3D seats)
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              decoration: BoxDecoration(
-                color: const Color(0xFF0A1222),
-                border: Border(
-                  bottom: BorderSide(
-                    color: widget.stand.accentColor.withValues(alpha: 0.72),
-                    width: 2.0,
-                  ),
-                ),
-              ),
-              child: Row(
-                children: [
-                  Container(
-                    width: 8,
-                    height: 8,
-                    decoration: BoxDecoration(
-                      color: statusDotColor,
-                      shape: BoxShape.circle,
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: activeSeat != null
-                        ? Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Text(
-                                'Baris ${activeSeat.rowLabel} • Kursi ${activeSeat.seatNumber}',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w800,
-                                  color: Colors.white,
+            Column(
+              children: [
+                // Unobstructed 3D Tiered Stand Canvas + Right Vertical Scrollbar
+                Expanded(
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: ClipRect(
+                          child: Listener(
+                            behavior: HitTestBehavior.opaque,
+                            onPointerDown: (event) {
+                              _touchPointers[event.pointer] = event.position;
+                              if (_touchPointers.length == 2) {
+                                final pts = _touchPointers.values.toList();
+                                _initialPinchDist = (pts[0] - pts[1]).distance;
+                                _baseZoom = _zoom;
+                              }
+                            },
+                            onPointerMove: (event) {
+                              if (_touchPointers.containsKey(event.pointer)) {
+                                _touchPointers[event.pointer] = event.position;
+                                if (_touchPointers.length == 2 &&
+                                    _initialPinchDist > 12.0) {
+                                  final pts = _touchPointers.values.toList();
+                                  final dist = (pts[0] - pts[1]).distance;
+                                  setState(() {
+                                    _zoom =
+                                        (_baseZoom * (dist / _initialPinchDist))
+                                            .clamp(0.45, 2.8);
+                                  });
+                                }
+                              }
+                            },
+                            onPointerUp: (event) =>
+                                _touchPointers.remove(event.pointer),
+                            onPointerCancel: (event) =>
+                                _touchPointers.remove(event.pointer),
+                            onPointerSignal: (event) {
+                              if (event is PointerScrollEvent) {
+                                final colsCount = widget.stand.seatsPerRow;
+                                final panXSens = colsCount >= 64
+                                    ? 0.36
+                                    : (colsCount >= 24 ? 0.50 : 1.0);
+                                final isCtrl =
+                                    HardwareKeyboard.instance.isControlPressed;
+                                if (isCtrl) {
+                                  final nextZoom =
+                                      (_zoom - event.scrollDelta.dy * 0.0018)
+                                          .clamp(0.45, 2.8);
+                                  if ((nextZoom - _zoom).abs() > 0.001) {
+                                    GestureBinding
+                                        .instance
+                                        .pointerSignalResolver
+                                        .register(event, (_) {
+                                          if (mounted) {
+                                            setState(() => _zoom = nextZoom);
+                                          }
+                                        });
+                                  }
+                                } else if (event.scrollDelta.dx.abs() >=
+                                        event.scrollDelta.dy.abs() * 0.7 &&
+                                    event.scrollDelta.dx.abs() > 0.5) {
+                                  final nextPanX =
+                                      (_panX -
+                                              event.scrollDelta.dx *
+                                                  (panXSens / _zoom))
+                                          .clamp(-165.0, 165.0);
+                                  if ((nextPanX - _panX).abs() > 0.01) {
+                                    GestureBinding
+                                        .instance
+                                        .pointerSignalResolver
+                                        .register(event, (_) {
+                                          if (mounted) {
+                                            setState(() => _panX = nextPanX);
+                                          }
+                                        });
+                                  }
+                                } else if (event.scrollDelta.dy.abs() > 0.5) {
+                                  final nextPanY =
+                                      (_panY -
+                                              event.scrollDelta.dy *
+                                                  (0.55 / _zoom))
+                                          .clamp(-120.0, 120.0);
+                                  if ((nextPanY - _panY).abs() > 0.01) {
+                                    GestureBinding
+                                        .instance
+                                        .pointerSignalResolver
+                                        .register(event, (_) {
+                                          if (mounted) {
+                                            setState(() => _panY = nextPanY);
+                                          }
+                                        });
+                                  }
+                                }
+                              }
+                            },
+                            child: RawGestureDetector(
+                              behavior: HitTestBehavior.opaque,
+                              gestures: <Type, GestureRecognizerFactory>{
+                                _CanvasPanGestureRecognizer:
+                                    GestureRecognizerFactoryWithHandlers<
+                                      _CanvasPanGestureRecognizer
+                                    >(() => _CanvasPanGestureRecognizer(), (
+                                      instance,
+                                    ) {
+                                      instance.onUpdate = (details) {
+                                        if (_touchPointers.length >= 2) return;
+                                        final colsCount =
+                                            widget.stand.seatsPerRow;
+                                        final panXSens = colsCount >= 64
+                                            ? 0.36
+                                            : (colsCount >= 24 ? 0.50 : 1.1);
+                                        setState(() {
+                                          _panX =
+                                              (_panX +
+                                                      details.delta.dx *
+                                                          (panXSens / _zoom))
+                                                  .clamp(-165.0, 165.0);
+                                          _panY =
+                                              (_panY +
+                                                      details.delta.dy *
+                                                          (1.35 / _zoom))
+                                                  .clamp(-120.0, 120.0);
+                                        });
+                                      };
+                                    }),
+                                TapGestureRecognizer:
+                                    GestureRecognizerFactoryWithHandlers<
+                                      TapGestureRecognizer
+                                    >(() => TapGestureRecognizer(), (instance) {
+                                      instance.onTapUp = (details) {
+                                        final hit = _hitTestSeat(
+                                          details.localPosition,
+                                        );
+                                        if (hit != null) {
+                                          widget.onSeatTapped(hit);
+                                        }
+                                      };
+                                    }),
+                                LongPressGestureRecognizer:
+                                    GestureRecognizerFactoryWithHandlers<
+                                      LongPressGestureRecognizer
+                                    >(() => LongPressGestureRecognizer(), (
+                                      instance,
+                                    ) {
+                                      instance.onLongPressStart = (details) {
+                                        final hit = _hitTestSeat(
+                                          details.localPosition,
+                                        );
+                                        if (hit != null) {
+                                          widget.onPreviewPovTapped(hit);
+                                        }
+                                      };
+                                    }),
+                              },
+                              child: CustomPaint(
+                                size: Size.infinite,
+                                painter: _TieredStand3DPainter(
+                                  stand: widget.stand,
+                                  seats: widget.seats,
+                                  focusedSeat: widget.focusedSeat,
+                                  visibleRowIndices: visibleRows,
+                                  colsCount: widget.stand.seatsPerRow,
+                                  panX: _panX,
+                                  panY: _panY,
+                                  zoom: _zoom,
+                                  hitRectsOut: _seatHitRects,
                                 ),
                               ),
-                              Text(
-                                '${widget.stand.sectorCode} • $statusLabel • ${_formatShortIdr(widget.stand.priceIdr)}',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  fontSize: 10,
-                                  fontWeight: FontWeight.w600,
-                                  color: AppTheme.textSecondary,
-                                ),
-                              ),
-                            ],
-                          )
-                        : Text(
-                            '${widget.stand.sectorCode} • MODEL KURSI 3D',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w800,
-                              color: Colors.white,
                             ),
-                          ),
-                  ),
-                  if (activeSeat != null) ...[
-                    const SizedBox(width: 8),
-                    InkWell(
-                      onTap: () => widget.onPreviewPovTapped(activeSeat),
-                      borderRadius: BorderRadius.circular(8),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 6,
-                        ),
-                        decoration: BoxDecoration(
-                          color: AppTheme.accent.withValues(alpha: 0.16),
-                          borderRadius: BorderRadius.circular(8),
-                          border: Border.all(
-                            color: AppTheme.accent.withValues(alpha: 0.6),
-                          ),
-                        ),
-                        child: const Text(
-                          'POV ↗',
-                          style: TextStyle(
-                            fontSize: 10.5,
-                            fontWeight: FontWeight.w800,
-                            color: AppTheme.accent,
                           ),
                         ),
                       ),
+                      // Slim Right-Edge Vertical Scrollbar
+                      Container(
+                        width: 12,
+                        color: const Color(0xFF091322),
+                        padding: const EdgeInsets.symmetric(vertical: 8),
+                        child: LayoutBuilder(
+                          builder: (context, constraints) {
+                            final trackH = math.max(1.0, constraints.maxHeight);
+                            final thumbH =
+                                (trackH * (0.46 / math.max(1.0, _zoom * 0.8)))
+                                    .clamp(30.0, trackH * 0.72);
+                            final tY = ((120.0 - _panY) / 240.0).clamp(
+                              0.0,
+                              1.0,
+                            );
+                            final topPx = (trackH - thumbH) * tY;
+                            return GestureDetector(
+                              behavior: HitTestBehavior.opaque,
+                              onTapDown: (details) {
+                                final ratio =
+                                    (details.localPosition.dy / trackH).clamp(
+                                      0.0,
+                                      1.0,
+                                    );
+                                setState(() => _panY = 120.0 - ratio * 240.0);
+                              },
+                              onVerticalDragUpdate: (details) {
+                                final maxTravel = math.max(
+                                  1.0,
+                                  trackH - thumbH,
+                                );
+                                final deltaPan =
+                                    (details.delta.dy / maxTravel) * 240.0;
+                                setState(
+                                  () => _panY = (_panY - deltaPan).clamp(
+                                    -120.0,
+                                    120.0,
+                                  ),
+                                );
+                              },
+                              child: Center(
+                                child: SizedBox(
+                                  width: 4.5,
+                                  height: trackH,
+                                  child: Stack(
+                                    children: [
+                                      Positioned.fill(
+                                        child: Container(
+                                          decoration: BoxDecoration(
+                                            color: Colors.white.withValues(
+                                              alpha: 0.08,
+                                            ),
+                                            borderRadius: BorderRadius.circular(
+                                              999,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                      Positioned(
+                                        top: topPx,
+                                        left: 0,
+                                        right: 0,
+                                        height: thumbH,
+                                        child: Container(
+                                          decoration: BoxDecoration(
+                                            color: AppTheme.accent.withValues(
+                                              alpha: 0.72,
+                                            ),
+                                            borderRadius: BorderRadius.circular(
+                                              999,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            );
+                          },
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+
+                // Slim Horizontal Pan Scrollbar Track
+                Container(
+                  height: 12,
+                  color: const Color(0xFF091322),
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  child: LayoutBuilder(
+                    builder: (context, constraints) {
+                      final trackW = math.max(1.0, constraints.maxWidth);
+                      final thumbW = (trackW * (0.42 / math.max(1.0, _zoom)))
+                          .clamp(32.0, trackW * 0.72);
+                      final t = ((-_panX + 165.0) / 330.0).clamp(0.0, 1.0);
+                      final leftPx = (trackW - thumbW) * t;
+                      return GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTapDown: (details) {
+                          final ratio = (details.localPosition.dx / trackW)
+                              .clamp(0.0, 1.0);
+                          setState(() => _panX = 165.0 - ratio * 330.0);
+                        },
+                        onHorizontalDragUpdate: (details) {
+                          final maxTravel = math.max(1.0, trackW - thumbW);
+                          final deltaPan =
+                              (details.delta.dx / maxTravel) * 330.0;
+                          setState(
+                            () =>
+                                _panX = (_panX - deltaPan).clamp(-165.0, 165.0),
+                          );
+                        },
+                        child: Center(
+                          child: SizedBox(
+                            height: 4.5,
+                            width: trackW,
+                            child: Stack(
+                              children: [
+                                Positioned.fill(
+                                  child: Container(
+                                    decoration: BoxDecoration(
+                                      color: Colors.white.withValues(
+                                        alpha: 0.08,
+                                      ),
+                                      borderRadius: BorderRadius.circular(999),
+                                    ),
+                                  ),
+                                ),
+                                Positioned(
+                                  left: leftPx,
+                                  top: 0,
+                                  bottom: 0,
+                                  width: thumbW,
+                                  child: Container(
+                                    decoration: BoxDecoration(
+                                      color: AppTheme.accent.withValues(
+                                        alpha: 0.72,
+                                      ),
+                                      borderRadius: BorderRadius.circular(999),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+
+                // Compact Pitch Direction Footer
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(
+                    vertical: 6,
+                    horizontal: 10,
+                  ),
+                  decoration: const BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [Color(0xFF0E4A2E), Color(0xFF146C3E)],
                     ),
-                  ],
-                ],
+                    border: Border(
+                      top: BorderSide(color: Colors.white54, width: 1.0),
+                    ),
+                  ),
+                  child: const Text(
+                    '▲  ARAH LAPANGAN • BARIS A TERDEPAN  ▲',
+                    textAlign: TextAlign.center,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 9,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 0.9,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+
+            // Subtle non-blocking gesture hint top-left
+            Positioned(
+              top: 8,
+              left: 8,
+              child: IgnorePointer(
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: Colors.black.withValues(alpha: 0.45),
+                    borderRadius: BorderRadius.circular(999),
+                    border: Border.all(
+                      color: Colors.white.withValues(alpha: 0.10),
+                    ),
+                  ),
+                  child: const Text(
+                    'Geser • Cubit • Ketuk kursi',
+                    style: TextStyle(
+                      fontSize: 9.5,
+                      fontWeight: FontWeight.w600,
+                      color: Colors.white70,
+                    ),
+                  ),
+                ),
               ),
             ),
 
-            // Dedicated Pan & Zoom Toolbar Strip (never overlaps seats)
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-              decoration: BoxDecoration(
-                color: const Color(0xFF0D172B),
-                border: Border(
-                  bottom: BorderSide(
-                    color: Colors.white.withValues(alpha: 0.08),
+            // Floating minimalist zoom & optional reset pill bottom-right
+            Positioned(
+              bottom: 44,
+              right: 18,
+              child: Container(
+                decoration: BoxDecoration(
+                  color: Colors.black.withValues(alpha: 0.65),
+                  borderRadius: BorderRadius.circular(999),
+                  border: Border.all(
+                    color: Colors.white.withValues(alpha: 0.14),
                   ),
                 ),
-              ),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: SingleChildScrollView(
-                      scrollDirection: Axis.horizontal,
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          _PanQuickBtn(
-                            label: '▲ $topRowLabel',
-                            isActive: _panY > 36,
-                            onTap: () => setState(() => _panY = 105.0),
-                          ),
-                          const SizedBox(width: 5),
-                          _PanQuickBtn(
-                            label: '▼ $bottomRowLabel',
-                            isActive: _panY < -36,
-                            onTap: () => setState(() => _panY = -105.0),
-                          ),
-                          const SizedBox(width: 6),
-                          _PanQuickBtn(
-                            label: '◀ 1–$quarterCols',
-                            isActive: _panX > 24,
-                            onTap: () => setState(() => _panX = quickPanOffset),
-                          ),
-                          const SizedBox(width: 5),
-                          _PanQuickBtn(
-                            label:
-                                '${totalCols - quarterCols + 1}–$totalCols ▶',
-                            isActive: _panX < -24,
-                            onTap: () =>
-                                setState(() => _panX = -quickPanOffset),
-                          ),
-                        ],
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    _ZoomBtn(
+                      icon: Icons.remove,
+                      tooltip: 'Perkecil kursi',
+                      onTap: () => setState(
+                        () => _zoom = (_zoom - 0.25).clamp(0.45, 2.8),
                       ),
                     ),
-                  ),
-                  const SizedBox(width: 6),
-                  if (_panX.abs() > 8 ||
-                      _panY.abs() > 8 ||
-                      (_zoom - _defaultZoom).abs() > 0.12) ...[
-                    Tooltip(
-                      message: 'Tengahkan tampilan kursi',
-                      child: InkWell(
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 2),
+                      child: Text(
+                        '${_zoom.toStringAsFixed(1)}×',
+                        style: const TextStyle(
+                          fontSize: 9.5,
+                          fontWeight: FontWeight.w700,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ),
+                    _ZoomBtn(
+                      icon: Icons.add,
+                      tooltip: 'Perbesar kursi',
+                      onTap: () => setState(
+                        () => _zoom = (_zoom + 0.25).clamp(0.45, 2.8),
+                      ),
+                    ),
+                    if (isMovedOrZoomed)
+                      _ZoomBtn(
+                        icon: Icons.center_focus_strong,
+                        tooltip: 'Reset tampilan kursi',
                         onTap: () => setState(() {
                           _panX = 0;
                           _panY = 0;
                           _zoom = _defaultZoom;
                         }),
-                        borderRadius: BorderRadius.circular(8),
-                        child: Container(
-                          padding: const EdgeInsets.all(5),
-                          decoration: BoxDecoration(
-                            color: AppTheme.accent.withValues(alpha: 0.14),
-                            borderRadius: BorderRadius.circular(8),
-                            border: Border.all(
-                              color: AppTheme.accent.withValues(alpha: 0.45),
-                            ),
-                          ),
-                          child: const Icon(
-                            Icons.center_focus_strong,
-                            size: 14,
-                            color: AppTheme.accent,
-                          ),
-                        ),
                       ),
-                    ),
-                    const SizedBox(width: 6),
                   ],
-                  Container(
-                    decoration: BoxDecoration(
-                      color: AppTheme.surfaceElevated,
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(
-                        color: Colors.white.withValues(alpha: 0.12),
-                      ),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        _ZoomBtn(
-                          icon: Icons.remove,
-                          tooltip: 'Perkecil kursi',
-                          onTap: () => setState(
-                            () => _zoom = (_zoom - 0.25).clamp(0.45, 2.8),
-                          ),
-                        ),
-                        Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 4),
-                          child: Text(
-                            '${_zoom.toStringAsFixed(1)}×',
-                            style: const TextStyle(
-                              fontSize: 10,
-                              fontWeight: FontWeight.w700,
-                              color: AppTheme.textPrimary,
-                            ),
-                          ),
-                        ),
-                        _ZoomBtn(
-                          icon: Icons.add,
-                          tooltip: 'Perbesar kursi',
-                          onTap: () => setState(
-                            () => _zoom = (_zoom + 0.25).clamp(0.45, 2.8),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-
-            // Strictly Clipped Unobstructed 3D Tiered Stand Canvas + Right Vertical Scrollbar
-            Expanded(
-              child: Row(
-                children: [
-                  Expanded(
-                    child: ClipRect(
-                      child: Listener(
-                        behavior: HitTestBehavior.opaque,
-                        onPointerDown: (event) {
-                          _touchPointers[event.pointer] = event.position;
-                          if (_touchPointers.length == 2) {
-                            final pts = _touchPointers.values.toList();
-                            _initialPinchDist = (pts[0] - pts[1]).distance;
-                            _baseZoom = _zoom;
-                          }
-                        },
-                        onPointerMove: (event) {
-                          if (_touchPointers.containsKey(event.pointer)) {
-                            _touchPointers[event.pointer] = event.position;
-                            if (_touchPointers.length == 2 &&
-                                _initialPinchDist > 12.0) {
-                              final pts = _touchPointers.values.toList();
-                              final dist = (pts[0] - pts[1]).distance;
-                              setState(() {
-                                _zoom = (_baseZoom * (dist / _initialPinchDist))
-                                    .clamp(0.45, 2.8);
-                              });
-                            }
-                          }
-                        },
-                        onPointerUp: (event) =>
-                            _touchPointers.remove(event.pointer),
-                        onPointerCancel: (event) =>
-                            _touchPointers.remove(event.pointer),
-                        onPointerSignal: (event) {
-                          if (event is PointerScrollEvent) {
-                            final colsCount = widget.stand.seatsPerRow;
-                            final panXSens = colsCount >= 64
-                                ? 0.36
-                                : (colsCount >= 24 ? 0.50 : 1.0);
-                            final isCtrl =
-                                HardwareKeyboard.instance.isControlPressed;
-                            if (isCtrl) {
-                              final nextZoom =
-                                  (_zoom - event.scrollDelta.dy * 0.0018).clamp(
-                                    0.45,
-                                    2.8,
-                                  );
-                              if ((nextZoom - _zoom).abs() > 0.001) {
-                                GestureBinding.instance.pointerSignalResolver
-                                    .register(event, (_) {
-                                      if (mounted) {
-                                        setState(() => _zoom = nextZoom);
-                                      }
-                                    });
-                              }
-                            } else if (event.scrollDelta.dx.abs() >=
-                                    event.scrollDelta.dy.abs() * 0.7 &&
-                                event.scrollDelta.dx.abs() > 0.5) {
-                              final nextPanX =
-                                  (_panX -
-                                          event.scrollDelta.dx *
-                                              (panXSens / _zoom))
-                                      .clamp(-165.0, 165.0);
-                              if ((nextPanX - _panX).abs() > 0.01) {
-                                GestureBinding.instance.pointerSignalResolver
-                                    .register(event, (_) {
-                                      if (mounted) {
-                                        setState(() => _panX = nextPanX);
-                                      }
-                                    });
-                              }
-                            } else if (event.scrollDelta.dy.abs() > 0.5) {
-                              final nextPanY =
-                                  (_panY -
-                                          event.scrollDelta.dy * (0.55 / _zoom))
-                                      .clamp(-120.0, 120.0);
-                              if ((nextPanY - _panY).abs() > 0.01) {
-                                GestureBinding.instance.pointerSignalResolver
-                                    .register(event, (_) {
-                                      if (mounted) {
-                                        setState(() => _panY = nextPanY);
-                                      }
-                                    });
-                              }
-                            }
-                          }
-                        },
-                        child: RawGestureDetector(
-                          behavior: HitTestBehavior.opaque,
-                          gestures: <Type, GestureRecognizerFactory>{
-                            _CanvasPanGestureRecognizer:
-                                GestureRecognizerFactoryWithHandlers<
-                                  _CanvasPanGestureRecognizer
-                                >(() => _CanvasPanGestureRecognizer(), (
-                                  instance,
-                                ) {
-                                  instance.onUpdate = (details) {
-                                    if (_touchPointers.length >= 2) return;
-                                    final colsCount = widget.stand.seatsPerRow;
-                                    final panXSens = colsCount >= 64
-                                        ? 0.36
-                                        : (colsCount >= 24 ? 0.50 : 1.1);
-                                    setState(() {
-                                      _panX =
-                                          (_panX +
-                                                  details.delta.dx *
-                                                      (panXSens / _zoom))
-                                              .clamp(-165.0, 165.0);
-                                      _panY =
-                                          (_panY +
-                                                  details.delta.dy *
-                                                      (1.35 / _zoom))
-                                              .clamp(-120.0, 120.0);
-                                    });
-                                  };
-                                }),
-                            TapGestureRecognizer:
-                                GestureRecognizerFactoryWithHandlers<
-                                  TapGestureRecognizer
-                                >(() => TapGestureRecognizer(), (instance) {
-                                  instance.onTapUp = (details) {
-                                    final hit = _hitTestSeat(
-                                      details.localPosition,
-                                    );
-                                    if (hit != null) {
-                                      widget.onSeatTapped(hit);
-                                    }
-                                  };
-                                }),
-                            LongPressGestureRecognizer:
-                                GestureRecognizerFactoryWithHandlers<
-                                  LongPressGestureRecognizer
-                                >(() => LongPressGestureRecognizer(), (
-                                  instance,
-                                ) {
-                                  instance.onLongPressStart = (details) {
-                                    final hit = _hitTestSeat(
-                                      details.localPosition,
-                                    );
-                                    if (hit != null) {
-                                      widget.onPreviewPovTapped(hit);
-                                    }
-                                  };
-                                }),
-                          },
-                          child: CustomPaint(
-                            size: Size.infinite,
-                            painter: _TieredStand3DPainter(
-                              stand: widget.stand,
-                              seats: widget.seats,
-                              focusedSeat: widget.focusedSeat,
-                              visibleRowIndices: visibleRows,
-                              colsCount: widget.stand.seatsPerRow,
-                              panX: _panX,
-                              panY: _panY,
-                              zoom: _zoom,
-                              hitRectsOut: _seatHitRects,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                  // Interactive Right-Edge Vertical Scrollbar (Top Row H <-> Bottom Row A)
-                  Container(
-                    width: 15,
-                    color: const Color(0xFF091322),
-                    padding: const EdgeInsets.symmetric(vertical: 10),
-                    child: LayoutBuilder(
-                      builder: (context, constraints) {
-                        final trackH = math.max(1.0, constraints.maxHeight);
-                        final thumbH =
-                            (trackH * (0.46 / math.max(1.0, _zoom * 0.8)))
-                                .clamp(34.0, trackH * 0.72);
-                        final tY = ((120.0 - _panY) / 240.0).clamp(0.0, 1.0);
-                        final topPx = (trackH - thumbH) * tY;
-                        return GestureDetector(
-                          behavior: HitTestBehavior.opaque,
-                          onTapDown: (details) {
-                            final ratio = (details.localPosition.dy / trackH)
-                                .clamp(0.0, 1.0);
-                            setState(() => _panY = 120.0 - ratio * 240.0);
-                          },
-                          onVerticalDragUpdate: (details) {
-                            final maxTravel = math.max(1.0, trackH - thumbH);
-                            final deltaPan =
-                                (details.delta.dy / maxTravel) * 240.0;
-                            setState(
-                              () => _panY = (_panY - deltaPan).clamp(
-                                -120.0,
-                                120.0,
-                              ),
-                            );
-                          },
-                          child: Center(
-                            child: SizedBox(
-                              width: 6,
-                              height: trackH,
-                              child: Stack(
-                                children: [
-                                  Positioned.fill(
-                                    child: Container(
-                                      decoration: BoxDecoration(
-                                        color: Colors.white.withValues(
-                                          alpha: 0.08,
-                                        ),
-                                        borderRadius: BorderRadius.circular(
-                                          999,
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                  Positioned(
-                                    top: topPx,
-                                    left: 0,
-                                    right: 0,
-                                    height: thumbH,
-                                    child: Container(
-                                      decoration: BoxDecoration(
-                                        color: AppTheme.accent.withValues(
-                                          alpha: 0.78,
-                                        ),
-                                        borderRadius: BorderRadius.circular(
-                                          999,
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        );
-                      },
-                    ),
-                  ),
-                ],
-              ),
-            ),
-
-            // Interactive Horizontal Pan Scrollbar Track (never overlaps seats)
-            Container(
-              height: 14,
-              color: const Color(0xFF091322),
-              padding: const EdgeInsets.symmetric(horizontal: 14),
-              child: LayoutBuilder(
-                builder: (context, constraints) {
-                  final trackW = math.max(1.0, constraints.maxWidth);
-                  final thumbW = (trackW * (0.42 / math.max(1.0, _zoom))).clamp(
-                    36.0,
-                    trackW * 0.72,
-                  );
-                  final t = ((-_panX + 165.0) / 330.0).clamp(0.0, 1.0);
-                  final leftPx = (trackW - thumbW) * t;
-                  return GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTapDown: (details) {
-                      final ratio = (details.localPosition.dx / trackW).clamp(
-                        0.0,
-                        1.0,
-                      );
-                      setState(() => _panX = 165.0 - ratio * 330.0);
-                    },
-                    onHorizontalDragUpdate: (details) {
-                      final maxTravel = math.max(1.0, trackW - thumbW);
-                      final deltaPan = (details.delta.dx / maxTravel) * 330.0;
-                      setState(
-                        () => _panX = (_panX - deltaPan).clamp(-165.0, 165.0),
-                      );
-                    },
-                    child: Center(
-                      child: SizedBox(
-                        height: 6,
-                        width: trackW,
-                        child: Stack(
-                          children: [
-                            Positioned.fill(
-                              child: Container(
-                                decoration: BoxDecoration(
-                                  color: Colors.white.withValues(alpha: 0.08),
-                                  borderRadius: BorderRadius.circular(999),
-                                ),
-                              ),
-                            ),
-                            Positioned(
-                              left: leftPx,
-                              top: 0,
-                              bottom: 0,
-                              width: thumbW,
-                              child: Container(
-                                decoration: BoxDecoration(
-                                  color: AppTheme.accent.withValues(
-                                    alpha: 0.72,
-                                  ),
-                                  borderRadius: BorderRadius.circular(999),
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  );
-                },
-              ),
-            ),
-
-            // Docked Pitch Direction Footer (never overlaps Row A)
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 10),
-              decoration: const BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [Color(0xFF0E4A2E), Color(0xFF146C3E)],
-                ),
-                border: Border(
-                  top: BorderSide(color: Colors.white70, width: 1.2),
-                ),
-              ),
-              child: const Text(
-                '▲  ARAH LAPANGAN • BARIS A PALING DEPAN  ▲',
-                textAlign: TextAlign.center,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: Colors.white,
-                  fontSize: 9.5,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: 1.0,
                 ),
               ),
             ),
@@ -984,48 +839,6 @@ class _TierChip extends StatelessWidget {
             fontSize: 10.5,
             fontWeight: FontWeight.w700,
             color: isSelected ? Colors.white : AppTheme.textSecondary,
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _PanQuickBtn extends StatelessWidget {
-  final String label;
-  final bool isActive;
-  final VoidCallback onTap;
-
-  const _PanQuickBtn({
-    required this.label,
-    required this.isActive,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(8),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-        decoration: BoxDecoration(
-          color: isActive
-              ? AppTheme.accent.withValues(alpha: 0.18)
-              : AppTheme.surfaceElevated,
-          borderRadius: BorderRadius.circular(8),
-          border: Border.all(
-            color: isActive
-                ? AppTheme.accent
-                : Colors.white.withValues(alpha: 0.12),
-          ),
-        ),
-        child: Text(
-          label,
-          style: TextStyle(
-            fontSize: 10,
-            fontWeight: FontWeight.w700,
-            color: isActive ? Colors.white : AppTheme.textSecondary,
           ),
         ),
       ),
@@ -1780,18 +1593,18 @@ class _LegendItem extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         Container(
-          width: 12,
-          height: 12,
+          width: 10,
+          height: 10,
           decoration: BoxDecoration(
             color: color,
             borderRadius: BorderRadius.circular(3),
             border: border != null ? Border.all(color: border!) : null,
           ),
         ),
-        const SizedBox(width: 6),
+        const SizedBox(width: 4),
         Text(
           label,
-          style: const TextStyle(fontSize: 11, color: AppTheme.textSecondary),
+          style: const TextStyle(fontSize: 10.5, color: AppTheme.textSecondary),
         ),
       ],
     );

@@ -1,8 +1,10 @@
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:stadium_seat_3d/features/seat_booking/domain/entities/stadium_models.dart';
 import 'package:stadium_seat_3d/features/seat_booking/presentation/state/booking_controller.dart';
 import 'package:stadium_seat_3d/features/seat_booking/presentation/widgets/qr_matrix_widget.dart';
+import 'package:stadium_seat_3d/features/seat_booking/presentation/widgets/seat_pov_3d_viewer.dart';
 import 'package:stadium_seat_3d/main.dart';
 
 void main() {
@@ -239,16 +241,26 @@ void main() {
       await tester.tap(skipBtn);
       await tester.pumpAndSettle();
 
-      // Aerial Home Screen with "Upcoming matches" sheet + competition filter
+      // Aerial Home Screen with minimalist Stadium & Match Dropdowns (default GBK)
       expect(find.text('Upcoming matches'), findsOneWidget);
-      expect(find.text('4 Laga'), findsOneWidget);
+      expect(find.text('GBK • 2 Laga'), findsOneWidget);
+      expect(find.text('Jepang'), findsOneWidget);
 
-      await tester.tap(find.byKey(const ValueKey('match_filter_Liga 1')));
+      await tester.tap(find.byKey(const ValueKey('match_dropdown_button')));
       await tester.pumpAndSettle();
-      expect(find.textContaining('Persija'), findsOneWidget);
+      await tester.tap(
+        find.byKey(const ValueKey('match_dropdown_item_match-gbk-002')),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Arab Saudi'), findsOneWidget);
 
-      await tester.tap(find.byKey(const ValueKey('match_filter_Semua')));
+      await tester.tap(find.byKey(const ValueKey('match_dropdown_button')));
       await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(const ValueKey('match_dropdown_item_match-gbk-001')),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Jepang'), findsOneWidget);
 
       final chooseSeatsBtn = find.byKey(const ValueKey('choose_seats_button'));
       expect(chooseSeatsBtn, findsOneWidget);
@@ -744,7 +756,9 @@ void main() {
       );
       expect(controller.matches.length, 4);
       expect(controller.venues.length, 3);
-      expect(controller.selectedVenueId, isNull);
+      expect(controller.selectedVenueId, 'gbk');
+      expect(controller.match.stadiumId, 'gbk');
+      expect(controller.venueFilteredMatches.length, 2);
 
       await controller.selectVenue('jis');
       expect(controller.selectedVenueId, 'jis');
@@ -851,98 +865,75 @@ void main() {
         await tester.pumpAndSettle();
       }
 
-      // Verify stadium selector strip & modal follow Pagi (daylight) -> Malam (night) colors
-      BoxDecoration chipDecoration(String key) {
-        final ink = tester.widget<InkWell>(find.byKey(ValueKey(key)));
+      // Verify default opening stadium is GBK and Stadium Dropdown follows Pagi -> Malam colors
+      expect(find.text('GBK • Jakarta Selatan'), findsOneWidget);
+      expect(find.text('GBK • 2 Laga'), findsOneWidget);
+
+      BoxDecoration stadiumPillDecoration() {
+        final btn = find.byKey(const ValueKey('stadium_dropdown_button'));
         final anim = tester.widget<AnimatedContainer>(
-          find.descendant(
-            of: find.byWidget(ink),
-            matching: find.byType(AnimatedContainer),
-          ),
+          find.descendant(of: btn, matching: find.byType(AnimatedContainer)),
         );
         return anim.decoration! as BoxDecoration;
       }
 
+      PopupMenuButton<String> stadiumPopupBtn() =>
+          tester.widget<PopupMenuButton<String>>(
+            find.byKey(const ValueKey('stadium_dropdown_button')),
+          );
+
       expect(
-        chipDecoration('venue_selector_gbk').color!.computeLuminance(),
+        stadiumPillDecoration().color!.computeLuminance(),
         greaterThan(0.7),
       );
+      expect(stadiumPopupBtn().color!.computeLuminance(), greaterThan(0.7));
 
-      await tester.tap(find.byKey(const ValueKey('open_venue_picker_button')));
-      await tester.pumpAndSettle();
-      final daySheetDecoration =
-          tester
-                  .widget<Container>(
-                    find.byKey(const ValueKey('venue_picker_sheet_container')),
-                  )
-                  .decoration!
-              as BoxDecoration;
-      expect(daySheetDecoration.color!.computeLuminance(), greaterThan(0.7));
-      await tester.tap(find.byIcon(Icons.close_rounded));
-      await tester.pumpAndSettle();
-
-      // Switch to Malam (night) mode and verify both chip strip & venue modal adapt to dark
-      await tester.tap(find.byKey(const ValueKey('home_daylight_toggle')));
+      // Open Stadium Dropdown in Pagi mode
+      await tester.tap(find.byKey(const ValueKey('stadium_dropdown_button')));
       await tester.pumpAndSettle();
       expect(
-        chipDecoration('venue_selector_gbk').color!.computeLuminance(),
-        lessThan(0.15),
+        find.byKey(const ValueKey('stadium_dropdown_item_jis')),
+        findsOneWidget,
       );
-
-      await tester.tap(find.byKey(const ValueKey('open_venue_picker_button')));
-      await tester.pumpAndSettle();
-      final nightSheetDecoration =
-          tester
-                  .widget<Container>(
-                    find.byKey(const ValueKey('venue_picker_sheet_container')),
-                  )
-                  .decoration!
-              as BoxDecoration;
-      expect(nightSheetDecoration.color!.computeLuminance(), lessThan(0.15));
-      await tester.tap(find.byIcon(Icons.close_rounded));
+      await tester.tap(find.byKey(const ValueKey('stadium_dropdown_item_gbk')));
       await tester.pumpAndSettle();
 
-      // Switch back to Pagi (daylight), preview JIS 3D overview, then select GBLA
+      // Switch to Malam (night) mode and verify Stadium Dropdown pill & popup menu adapt to dark
+      await tester.tap(find.byKey(const ValueKey('home_daylight_toggle')));
+      await tester.pumpAndSettle();
+      expect(stadiumPillDecoration().color!.computeLuminance(), lessThan(0.15));
+      expect(stadiumPopupBtn().color!.computeLuminance(), lessThan(0.15));
+
+      // Switch back to Pagi (daylight), preview JIS via dropdown, then select GBLA
       await tester.tap(find.byKey(const ValueKey('home_daylight_toggle')));
       await tester.pumpAndSettle();
 
-      final jisVenueChip = find.byKey(const ValueKey('venue_selector_jis'));
-      await tester.ensureVisible(jisVenueChip);
+      await tester.tap(find.byKey(const ValueKey('stadium_dropdown_button')));
       await tester.pumpAndSettle();
-      await tester.tap(jisVenueChip);
+      await tester.tap(find.byKey(const ValueKey('stadium_dropdown_item_jis')));
       await tester.pumpAndSettle();
-      expect(find.textContaining('Jakarta Utara'), findsAtLeastNWidgets(1));
+      expect(find.text('JIS • Jakarta Utara'), findsOneWidget);
+      expect(find.text('JIS • 1 Laga'), findsOneWidget);
 
-      // Select GBLA venue from the dedicated Venue Selector outside Upcoming matches
-      final gblaVenueChip = find.byKey(const ValueKey('venue_selector_gbla'));
-      await tester.ensureVisible(gblaVenueChip);
+      // Select GBLA venue from Stadium Dropdown and enter seat booking stage
+      await tester.tap(find.byKey(const ValueKey('stadium_dropdown_button')));
       await tester.pumpAndSettle();
-      await tester.tap(gblaVenueChip);
+      await tester.tap(
+        find.byKey(const ValueKey('stadium_dropdown_item_gbla')),
+      );
       await tester.pumpAndSettle();
 
-      expect(find.textContaining('Bandung'), findsAtLeastNWidgets(1));
+      expect(find.text('GBLA • Bandung'), findsOneWidget);
+      expect(find.text('GBLA • 1 Laga'), findsOneWidget);
       expect(find.text('Bali United'), findsOneWidget);
 
-      final chooseGblaBtn = find.byKey(
-        const ValueKey('choose_seats_match-gbla-004'),
-      );
+      final chooseGblaBtn = find.byKey(const ValueKey('choose_seats_button'));
       await tester.ensureVisible(chooseGblaBtn);
       await tester.tap(chooseGblaBtn);
       await tester.pumpAndSettle();
 
       expect(find.text('Persib vs Bali United'), findsOneWidget);
       expect(find.text('VIP GBLA'), findsAtLeastNWidgets(1));
-
-      // Verify in-stage Ganti Stadion modal can open and switch between venues
-      final switchVenueBtn = find.byKey(
-        const ValueKey('stage_switch_venue_button'),
-      );
-      await tester.ensureVisible(switchVenueBtn);
-      await tester.tap(switchVenueBtn);
-      await tester.pumpAndSettle();
-      expect(find.text('Pilih Stadion Pertandingan'), findsOneWidget);
-      await tester.tap(find.byIcon(Icons.close_rounded));
-      await tester.pumpAndSettle();
 
       // Trigger +4 crowd burst in Stage 1
       final burstBtn = find.byKey(const ValueKey('crowd_simulator_burst'));
@@ -1040,6 +1031,153 @@ void main() {
         find.byKey(const ValueKey('close_printable_pass_button')),
       );
       await tester.pumpAndSettle();
+    },
+  );
+
+  test(
+    'StadiumPovCanvas projective homography pins videotron 1-to-1 with 360 rotation and zoom',
+    () {
+      const camPos = SeatPosition3D(x: -38.0, y: 6.0, z: 25.0);
+      const yaw = math.pi * 0.85; // Looking Northeast toward North videotron
+      const pitch = 0.16;
+      const halfW = 180.0;
+      const halfH = 400.0;
+      const panelW = 560.0;
+      const panelH = 100.0;
+
+      Offset projectWorld(double x, double y, double z, double focal) {
+        final dx = x - camPos.x;
+        final dy = y - camPos.y;
+        final dz = z - camPos.z;
+        final x1 = -dx * math.cos(yaw) + dz * math.sin(yaw);
+        final z1 = dx * math.sin(yaw) + dz * math.cos(yaw);
+        final y2 = dy * math.cos(pitch) - z1 * math.sin(pitch);
+        final z2 = dy * math.sin(pitch) + z1 * math.cos(pitch);
+        final invZ = focal / z2;
+        return Offset(halfW + x1 * invZ, halfH - y2 * invZ);
+      }
+
+      Offset applyM(List<double> m, double u, double v) {
+        final w = m[3] * u + m[7] * v + m[15];
+        final x = (m[0] * u + m[4] * v + m[12]) / w;
+        final y = (m[1] * u + m[5] * v + m[13]) / w;
+        return Offset(x, y);
+      }
+
+      final wideFocal = halfH / math.tan(36.0 * math.pi / 180.0);
+      final zoomedFocal = halfH / math.tan(16.0 * math.pi / 180.0);
+
+      for (final focal in [wideFocal, zoomedFocal]) {
+        final m = StadiumPovCanvas.computePlaneProjectiveMatrix(
+          camPos: camPos,
+          yaw: yaw,
+          pitch: pitch,
+          focal: focal,
+          halfW: halfW,
+          halfH: halfH,
+          originX: -15.4,
+          originY: 25.55,
+          originZ: -76.0,
+          uVecX: 30.8,
+          uVecY: 0.0,
+          uVecZ: 0.0,
+          vVecX: 0.0,
+          vVecY: -5.5,
+          vVecZ: 0.0,
+          panelW: panelW,
+          panelH: panelH,
+        );
+        expect(m, isNotNull);
+
+        // Top-Left, Top-Right, Bottom-Right, Bottom-Left corners match exact 3D world projection
+        final tlExpected = projectWorld(-15.4, 25.55, -76.0, focal);
+        final trExpected = projectWorld(15.4, 25.55, -76.0, focal);
+        final brExpected = projectWorld(15.4, 20.05, -76.0, focal);
+        final blExpected = projectWorld(-15.4, 20.05, -76.0, focal);
+
+        final tlActual = applyM(m!, 0, 0);
+        final trActual = applyM(m, panelW, 0);
+        final brActual = applyM(m, panelW, panelH);
+        final blActual = applyM(m, 0, panelH);
+
+        expect((tlActual - tlExpected).distance, lessThan(1e-6));
+        expect((trActual - trExpected).distance, lessThan(1e-6));
+        expect((brActual - brExpected).distance, lessThan(1e-6));
+        expect((blActual - blExpected).distance, lessThan(1e-6));
+        // Left-to-right text orientation stays un-mirrored
+        expect(trActual.dx, greaterThan(tlActual.dx));
+      }
+
+      // Zoomed FOV widens projected videotron screen width & height proportionally
+      final wideM = StadiumPovCanvas.computePlaneProjectiveMatrix(
+        camPos: camPos,
+        yaw: yaw,
+        pitch: pitch,
+        focal: wideFocal,
+        halfW: halfW,
+        halfH: halfH,
+        originX: -15.4,
+        originY: 25.55,
+        originZ: -76.0,
+        uVecX: 30.8,
+        uVecY: 0.0,
+        uVecZ: 0.0,
+        vVecX: 0.0,
+        vVecY: -5.5,
+        vVecZ: 0.0,
+        panelW: panelW,
+        panelH: panelH,
+      )!;
+      final zoomM = StadiumPovCanvas.computePlaneProjectiveMatrix(
+        camPos: camPos,
+        yaw: yaw,
+        pitch: pitch,
+        focal: zoomedFocal,
+        halfW: halfW,
+        halfH: halfH,
+        originX: -15.4,
+        originY: 25.55,
+        originZ: -76.0,
+        uVecX: 30.8,
+        uVecY: 0.0,
+        uVecZ: 0.0,
+        vVecX: 0.0,
+        vVecY: -5.5,
+        vVecZ: 0.0,
+        panelW: panelW,
+        panelH: panelH,
+      )!;
+      final wideWidth =
+          (applyM(wideM, panelW, 0) - applyM(wideM, 0, 0)).distance;
+      final zoomWidth =
+          (applyM(zoomM, panelW, 0) - applyM(zoomM, 0, 0)).distance;
+      expect(zoomWidth, greaterThan(wideWidth * 1.8));
+
+      // Verify South videotron (+Z, looking South) remains un-mirrored (left-to-right +dx)
+      final southM = StadiumPovCanvas.computePlaneProjectiveMatrix(
+        camPos: const SeatPosition3D(x: 0.0, y: 6.0, z: -20.0),
+        yaw: 0.15,
+        pitch: 0.12,
+        focal: wideFocal,
+        halfW: halfW,
+        halfH: halfH,
+        originX: 15.4,
+        originY: 25.55,
+        originZ: 76.0,
+        uVecX: -30.8,
+        uVecY: 0.0,
+        uVecZ: 0.0,
+        vVecX: 0.0,
+        vVecY: -5.5,
+        vVecZ: 0.0,
+        panelW: panelW,
+        panelH: panelH,
+      );
+      expect(southM, isNotNull);
+      expect(
+        applyM(southM!, panelW, 0).dx,
+        greaterThan(applyM(southM, 0, 0).dx),
+      );
     },
   );
 }

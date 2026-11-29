@@ -25,7 +25,8 @@ class BookingController extends ChangeNotifier {
 
   List<MatchInfo> _matches = MockStadiumData.matches;
   MatchInfo _match = MockStadiumData.featuredMatch;
-  String? _selectedVenueId;
+  // Default opening stadium (GBK Senayan)
+  String? _selectedVenueId = MockStadiumData.featuredMatch.stadiumId;
   List<StadiumStand> _stands = MockStadiumData.stands;
 
   final Map<String, Map<String, List<SeatEntity>>> _seatsByMatch = {};
@@ -505,6 +506,7 @@ class BookingController extends ChangeNotifier {
       _selectedAddOns.clear();
     }
     _match = targetMatch;
+    _selectedVenueId = targetMatch.stadiumId;
     _stands = MockStadiumData.standsForMatch(targetMatch.id);
     _selectedStand = _stands.firstWhere(
       (s) => s.id == _selectedStand.id,

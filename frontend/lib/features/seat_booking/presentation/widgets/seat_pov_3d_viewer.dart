@@ -49,6 +49,100 @@ class StadiumPovCanvas extends StatelessWidget {
     this.poseListenable,
   });
 
+  /// Builds a column-major 4x4 projective homography mapping 2D virtual plane
+  /// coordinates `[0..panelW] x [0..panelH]` directly onto 3D screen space so
+  /// flat videotron graphics rotate, tilt, and zoom 1-to-1 with world geometry.
+  static Float64List? computePlaneProjectiveMatrix({
+    required SeatPosition3D camPos,
+    required double yaw,
+    required double pitch,
+    required double focal,
+    required double halfW,
+    required double halfH,
+    required double originX,
+    required double originY,
+    required double originZ,
+    required double uVecX,
+    required double uVecY,
+    required double uVecZ,
+    required double vVecX,
+    required double vVecY,
+    required double vVecZ,
+    required double panelW,
+    required double panelH,
+    double nearZ = 1.5,
+  }) {
+    if (panelW <= 0 || panelH <= 0 || focal <= 0) return null;
+    final cosY = math.cos(yaw);
+    final sinY = math.sin(yaw);
+    final cosP = math.cos(pitch);
+    final sinP = math.sin(pitch);
+
+    ({double x, double y, double z}) camVec(
+      double x,
+      double y,
+      double z, {
+      required bool translate,
+    }) {
+      final dx = translate ? x - camPos.x : x;
+      final dy = translate ? y - camPos.y : y;
+      final dz = translate ? z - camPos.z : z;
+      final x1 = -dx * cosY + dz * sinY;
+      final z1 = dx * sinY + dz * cosY;
+      final y2 = dy * cosP - z1 * sinP;
+      final z2 = dy * sinP + z1 * cosP;
+      return (x: x1, y: y2, z: z2);
+    }
+
+    final c0 = camVec(originX, originY, originZ, translate: true);
+    final cUspan = camVec(uVecX, uVecY, uVecZ, translate: false);
+    final cVspan = camVec(vVecX, vVecY, vVecZ, translate: false);
+
+    final z00 = c0.z;
+    final z10 = c0.z + cUspan.z;
+    final z11 = c0.z + cUspan.z + cVspan.z;
+    final z01 = c0.z + cVspan.z;
+    if (math.min(math.min(z00, z10), math.min(z11, z01)) < nearZ) {
+      return null;
+    }
+
+    final ux = cUspan.x / panelW;
+    final uy = cUspan.y / panelW;
+    final uz = cUspan.z / panelW;
+    final vx = cVspan.x / panelH;
+    final vy = cVspan.y / panelH;
+    final vz = cVspan.z / panelH;
+
+    final invZ0 = 1.0 / c0.z;
+    final m0 = (halfW * uz + focal * ux) * invZ0;
+    final m1 = (halfH * uz - focal * uy) * invZ0;
+    final m3 = uz * invZ0;
+    final m4 = (halfW * vz + focal * vx) * invZ0;
+    final m5 = (halfH * vz - focal * vy) * invZ0;
+    final m7 = vz * invZ0;
+    final m12 = (halfW * c0.z + focal * c0.x) * invZ0;
+    final m13 = (halfH * c0.z - focal * c0.y) * invZ0;
+
+    final det =
+        m0 * (m5 - m13 * m7) - m4 * (m1 - m13 * m3) + m12 * (m1 * m7 - m5 * m3);
+    if (!det.isFinite || det.abs() < 1e-8) {
+      return null;
+    }
+
+    final out = Float64List(16);
+    out[0] = m0;
+    out[1] = m1;
+    out[3] = m3;
+    out[4] = m4;
+    out[5] = m5;
+    out[7] = m7;
+    out[10] = 1.0;
+    out[12] = m12;
+    out[13] = m13;
+    out[15] = 1.0;
+    return out;
+  }
+
   @override
   Widget build(BuildContext context) {
     return RepaintBoundary(
@@ -969,7 +1063,7 @@ class _CachedTextPainterPool {
     FontWeight weight, {
     double letterSpacing = 0.0,
   }) {
-    final px = rawSize.round().clamp(6, 14);
+    final px = rawSize.round().clamp(6, 40);
     final key = '$text|$px|${color.toARGB32()}|${weight.value}|$letterSpacing';
     final cached = _pool[key];
     if (cached != null) return cached;
@@ -3530,13 +3624,17 @@ class _StadiumPovPainter extends CustomPainter {
     _drawScoreboardScreen(
       canvas,
       size,
-      insetZ: -(78.4 + prox),
+      spec: spec,
+      zSign: -1.0,
+      insetZ: -(78.45 + prox),
       yLift: liftY * 0.5,
     );
     _drawScoreboardScreen(
       canvas,
       size,
-      insetZ: 78.4 + prox,
+      spec: spec,
+      zSign: 1.0,
+      insetZ: 78.45 + prox,
       yLift: liftY * 0.5,
     );
   }
@@ -3579,40 +3677,345 @@ class _StadiumPovPainter extends CustomPainter {
   void _drawScoreboardScreen(
     Canvas canvas,
     Size size, {
+    required StadiumArchitectureSpec spec,
+    required double zSign,
     required double insetZ,
     double yLift = 0.0,
   }) {
-    _fillPaint.color = const Color(0xFF0369A1);
-    _drawPoly(canvas, size, [
-      _P3(-15.2, 20.1 + yLift, insetZ),
-      _P3(15.2, 20.1 + yLift, insetZ),
-      _P3(15.2, 25.4 + yLift, insetZ),
-      _P3(-15.2, 25.4 + yLift, insetZ),
-    ], _fillPaint);
+    // Only render LED display when camera is in front (pitch-side) of this videotron
+    final double facingDist = (camPos.z - insetZ) * (-zSign);
+    if (facingDist < 1.5) return;
 
-    final sbCam = _toCameraSpace(_P3(0, 22.8 + yLift, insetZ));
-    if (sbCam.z > 6.0) {
-      final sbPos = _projectCam(sbCam, size, _frameFocal);
-      if (sbPos.dx > -60 &&
-          sbPos.dx < size.width + 60 &&
-          sbPos.dy > -40 &&
-          sbPos.dy < size.height + 40) {
-        final title = match != null
-            ? '${match!.homeTeam.toUpperCase()}  vs  ${match!.awayTeam.toUpperCase()}'
-            : 'STADIUM LIVE 360°';
-        final tp = _CachedTextPainterPool.get(
-          title,
-          (260 / sbCam.z).clamp(6.0, 14.0),
-          Colors.white,
-          FontWeight.w800,
-          letterSpacing: 0.6,
-        );
-        tp.paint(
-          canvas,
-          Offset(sbPos.dx - tp.width / 2, sbPos.dy - tp.height / 2),
-        );
-      }
+    const double halfWidthMeters = 15.4;
+    const double yBotBase = 20.05;
+    const double yTopBase = 25.55;
+    const double panelW = 560.0;
+    const double panelH = 100.0;
+
+    final double yBot = yBotBase + yLift;
+    final double yTop = yTopBase + yLift;
+    // Flip horizontal tangent (+X for North -Z, -X for South +Z) so match schedule reads un-mirrored.
+    final double originX = zSign < 0 ? -halfWidthMeters : halfWidthMeters;
+    final double spanX = zSign < 0
+        ? halfWidthMeters * 2.0
+        : -halfWidthMeters * 2.0;
+    final double spanY = yBot - yTop; // -5.5m downwards along +v
+
+    final pose = poseListenable?.value;
+    final activeYaw = pose?.yaw ?? yaw;
+    final activePitch = pose?.pitch ?? pitch;
+    final m = StadiumPovCanvas.computePlaneProjectiveMatrix(
+      camPos: camPos,
+      yaw: activeYaw,
+      pitch: activePitch,
+      focal: _frameFocal,
+      halfW: _frameHalfW,
+      halfH: _frameHalfH,
+      originX: originX,
+      originY: yTop,
+      originZ: insetZ,
+      uVecX: spanX,
+      uVecY: 0.0,
+      uVecZ: 0.0,
+      vVecX: 0.0,
+      vVecY: spanY,
+      vVecZ: 0.0,
+      panelW: panelW,
+      panelH: panelH,
+    );
+
+    if (m == null) {
+      _fillPaint.color = const Color(0xFF071329);
+      _drawPoly(canvas, size, [
+        _P3(-halfWidthMeters, yBot, insetZ),
+        _P3(halfWidthMeters, yBot, insetZ),
+        _P3(halfWidthMeters, yTop, insetZ),
+        _P3(-halfWidthMeters, yTop, insetZ),
+      ], _fillPaint);
+      return;
     }
+
+    // Frustum cull whole 3D LED board in screen space
+    Offset mapPt(double u, double v) {
+      final w = m[3] * u + m[7] * v + m[15];
+      final x = (m[0] * u + m[4] * v + m[12]) / w;
+      final y = (m[1] * u + m[5] * v + m[13]) / w;
+      return Offset(x, y);
+    }
+
+    final tl = mapPt(0, 0);
+    final tr = mapPt(panelW, 0);
+    final br = mapPt(panelW, panelH);
+    final bl = mapPt(0, panelH);
+    final minSx = math.min(math.min(tl.dx, tr.dx), math.min(br.dx, bl.dx));
+    final maxSx = math.max(math.max(tl.dx, tr.dx), math.max(br.dx, bl.dx));
+    final minSy = math.min(math.min(tl.dy, tr.dy), math.min(br.dy, bl.dy));
+    final maxSy = math.max(math.max(tl.dy, tr.dy), math.max(br.dy, bl.dy));
+    if (maxSx < -30 ||
+        minSx > size.width + 30 ||
+        maxSy < -30 ||
+        minSy > size.height + 30 ||
+        (tr - tl).distance < 6.0) {
+      return;
+    }
+
+    canvas.save();
+    canvas.transform(m);
+    canvas.clipRect(const Rect.fromLTWH(0, 0, panelW, panelH));
+    _paintVideotronContent(canvas, spec: spec, panelW: panelW, panelH: panelH);
+    canvas.restore();
+  }
+
+  void _paintVideotronContent(
+    Canvas canvas, {
+    required StadiumArchitectureSpec spec,
+    required double panelW,
+    required double panelH,
+  }) {
+    final MatchInfo? activeMatch = match;
+    final String venueCode =
+        activeMatch?.venueShortCode ?? spec.stadiumId.toUpperCase();
+    final String venueCity = activeMatch?.venueCity.toUpperCase() ?? 'NASIONAL';
+    final String competition =
+        activeMatch?.competition.toUpperCase() ?? 'PERTANDINGAN RESMI';
+    final String homeTeam = activeMatch?.homeTeam.toUpperCase() ?? 'TUAN RUMAH';
+    final String awayTeam = activeMatch?.awayTeam.toUpperCase() ?? 'TIM TAMU';
+    final String kickoff = activeMatch?.kickoffLabel.toUpperCase() ?? 'SOON';
+    final String countdown =
+        activeMatch?.countdownLabel.toUpperCase() ?? 'MATCHDAY';
+    final String stadiumFull =
+        activeMatch?.stadiumName.toUpperCase() ?? 'STADION NASIONAL';
+    final Color brandAccent =
+        activeMatch?.venueAccentColor ?? spec.mezzanineAccentColor;
+
+    // 1. Deep LED obsidian matrix backing
+    const rect = Rect.fromLTWH(0, 0, 560, 100);
+    _fillPaint.shader = const LinearGradient(
+      begin: Alignment.topCenter,
+      end: Alignment.bottomCenter,
+      colors: [Color(0xFF040B1B), Color(0xFF0B1833), Color(0xFF050D20)],
+    ).createShader(rect);
+    canvas.drawRect(rect, _fillPaint);
+    _fillPaint.shader = null;
+
+    // 2. Subtle stadium-colored LED bezel glow & modular hardware grid seams
+    _strokePaint
+      ..color = Colors.white.withValues(alpha: 0.045)
+      ..strokeWidth = 1.0;
+    for (int col = 1; col < 8; col++) {
+      final gx = col * 70.0;
+      canvas.drawLine(Offset(gx, 0), Offset(gx, panelH), _strokePaint);
+    }
+    canvas.drawLine(const Offset(0, 24), Offset(panelW, 24), _strokePaint);
+    canvas.drawLine(const Offset(0, 80), Offset(panelW, 80), _strokePaint);
+
+    // Helper for uniform horizontal fit inside any virtual videotron zone
+    void drawFittedText({
+      required String text,
+      required double fontSize,
+      required Color color,
+      required FontWeight weight,
+      required double boxLeft,
+      required double boxWidth,
+      required double centerY,
+      double letterSpacing = 0.4,
+      int align = 0, // -1 = left, 0 = center, 1 = right
+    }) {
+      final tp = _CachedTextPainterPool.get(
+        text,
+        fontSize,
+        color,
+        weight,
+        letterSpacing: letterSpacing,
+      );
+      final double scale = tp.width > boxWidth && boxWidth > 0
+          ? (boxWidth / tp.width).clamp(0.42, 1.0)
+          : 1.0;
+      final double drawW = tp.width * scale;
+      final double drawH = tp.height * scale;
+      final double xPos = switch (align) {
+        -1 => boxLeft,
+        1 => boxLeft + boxWidth - drawW,
+        _ => boxLeft + (boxWidth - drawW) * 0.5,
+      };
+      final double yPos = centerY - drawH * 0.5;
+      canvas.save();
+      canvas.translate(xPos, yPos);
+      if (scale < 0.999) {
+        canvas.scale(scale, scale);
+      }
+      tp.paint(canvas, Offset.zero);
+      canvas.restore();
+    }
+
+    // 3. Top Header Strip: Stadium Badge + Competition + Live Countdown
+    _fillPaint.color = const Color(0xFF09142B);
+    canvas.drawRect(const Rect.fromLTWH(0, 0, 560, 24), _fillPaint);
+
+    final venueRRect = RRect.fromRectAndRadius(
+      const Rect.fromLTWH(8, 3, 156, 18),
+      const Radius.circular(4),
+    );
+    _fillPaint.color = brandAccent;
+    canvas.drawRRect(venueRRect, _fillPaint);
+
+    drawFittedText(
+      text: '$venueCode • $venueCity',
+      fontSize: 9.5,
+      color:
+          ThemeData.estimateBrightnessForColor(brandAccent) == Brightness.light
+          ? const Color(0xFF060A13)
+          : Colors.white,
+      weight: FontWeight.w900,
+      boxLeft: 13,
+      boxWidth: 146,
+      centerY: 12,
+      letterSpacing: 0.4,
+    );
+
+    drawFittedText(
+      text: competition,
+      fontSize: 9.5,
+      color: const Color(0xFFBAE6FD),
+      weight: FontWeight.w800,
+      boxLeft: 170,
+      boxWidth: 234,
+      centerY: 12,
+      letterSpacing: 0.6,
+    );
+
+    // Live pulsing dot + Kickoff Countdown pill on top-right
+    final liveRRect = RRect.fromRectAndRadius(
+      const Rect.fromLTWH(412, 3, 140, 18),
+      const Radius.circular(4),
+    );
+    _fillPaint.color = const Color(0xFF132240);
+    canvas.drawRRect(liveRRect, _fillPaint);
+    _fillPaint.color = const Color(0xFFEF4444);
+    canvas.drawCircle(const Offset(423, 12), 3.2, _fillPaint);
+
+    drawFittedText(
+      text: countdown,
+      fontSize: 9.0,
+      color: const Color(0xFFFDE68A),
+      weight: FontWeight.w800,
+      boxLeft: 431,
+      boxWidth: 115,
+      centerY: 12,
+      letterSpacing: 0.3,
+      align: -1,
+    );
+
+    // 4. Hero Matchup Stage: Home Crest + Team | Schedule Box | Away Team + Crest
+    void drawTeamCrest(double cx, double cy, String teamName) {
+      final col = TeamVisualHelper.color(teamName);
+      final code = TeamVisualHelper.code(teamName);
+      _fillPaint.color = col;
+      canvas.drawCircle(Offset(cx, cy), 17, _fillPaint);
+      _strokePaint
+        ..color = Colors.white.withValues(alpha: 0.72)
+        ..strokeWidth = 1.6;
+      canvas.drawCircle(Offset(cx, cy), 17, _strokePaint);
+      drawFittedText(
+        text: code,
+        fontSize: 10.5,
+        color: Colors.white,
+        weight: FontWeight.w900,
+        boxLeft: cx - 13,
+        boxWidth: 26,
+        centerY: cy,
+        letterSpacing: 0.4,
+      );
+    }
+
+    drawTeamCrest(33, 52, activeMatch?.homeTeam ?? homeTeam);
+    drawFittedText(
+      text: homeTeam,
+      fontSize: 20.0,
+      color: Colors.white,
+      weight: FontWeight.w900,
+      boxLeft: 58,
+      boxWidth: 156,
+      centerY: 52,
+      letterSpacing: 0.6,
+      align: -1,
+    );
+
+    // Center Match Schedule Plate
+    final centerPlate = RRect.fromRectAndRadius(
+      const Rect.fromLTWH(222, 29, 116, 46),
+      const Radius.circular(6),
+    );
+    _fillPaint.color = const Color(0xFF0E1D3B);
+    canvas.drawRRect(centerPlate, _fillPaint);
+    _strokePaint
+      ..color = brandAccent.withValues(alpha: 0.78)
+      ..strokeWidth = 1.2;
+    canvas.drawRRect(centerPlate, _strokePaint);
+
+    drawFittedText(
+      text: 'VS',
+      fontSize: 13.0,
+      color: const Color(0xFF38BDF8),
+      weight: FontWeight.w900,
+      boxLeft: 226,
+      boxWidth: 108,
+      centerY: 39,
+      letterSpacing: 1.2,
+    );
+    drawFittedText(
+      text: kickoff,
+      fontSize: 10.5,
+      color: const Color(0xFFFDE68A),
+      weight: FontWeight.w800,
+      boxLeft: 226,
+      boxWidth: 108,
+      centerY: 56,
+      letterSpacing: 0.3,
+    );
+    drawFittedText(
+      text: 'JADWAL RESMI',
+      fontSize: 7.5,
+      color: const Color(0xFF94A3B8),
+      weight: FontWeight.w700,
+      boxLeft: 226,
+      boxWidth: 108,
+      centerY: 68,
+      letterSpacing: 0.8,
+    );
+
+    drawFittedText(
+      text: awayTeam,
+      fontSize: 20.0,
+      color: Colors.white,
+      weight: FontWeight.w900,
+      boxLeft: 346,
+      boxWidth: 156,
+      centerY: 52,
+      letterSpacing: 0.6,
+      align: 1,
+    );
+    drawTeamCrest(527, 52, activeMatch?.awayTeam ?? awayTeam);
+
+    // 5. Bottom Official Stadium Venue Banner
+    _fillPaint.color = const Color(0xFF040916);
+    canvas.drawRect(const Rect.fromLTWH(0, 80, 560, 20), _fillPaint);
+    drawFittedText(
+      text: stadiumFull,
+      fontSize: 8.5,
+      color: const Color(0xFFE0F2FE),
+      weight: FontWeight.w700,
+      boxLeft: 12,
+      boxWidth: panelW - 24,
+      centerY: 90,
+      letterSpacing: 0.8,
+    );
+
+    // Crisp illuminated LED bezel border
+    _strokePaint
+      ..color = brandAccent.withValues(alpha: 0.85)
+      ..strokeWidth = 2.0;
+    canvas.drawRect(const Rect.fromLTWH(1, 1, 558, 98), _strokePaint);
   }
 
   void _drawCachedCurrentStand(
@@ -3872,6 +4275,7 @@ class _StadiumPovPainter extends CustomPainter {
         oldDelegate.isDaylight != isDaylight ||
         oldDelegate.standSeats != standSeats ||
         oldDelegate.poseListenable != poseListenable ||
+        oldDelegate.match?.id != match?.id ||
         (oldDelegate.match?.stadiumId ?? 'gbk') != (match?.stadiumId ?? 'gbk');
   }
 }

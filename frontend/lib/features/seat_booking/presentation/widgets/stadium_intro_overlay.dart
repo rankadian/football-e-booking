@@ -2,11 +2,98 @@ import 'package:flutter/material.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../domain/entities/stadium_models.dart';
 
+/// Shared stadium selector dropdown menu entries used by both Home header and Stage 1.
+List<PopupMenuEntry<String>> buildStadiumVenueMenuItems({
+  required List<StadiumVenueInfo> venues,
+  required List<MatchInfo> matches,
+  required String activeStadiumId,
+  required bool isDaylight,
+  String keyPrefix = 'stadium_dropdown_item',
+}) {
+  final Color titleCol = isDaylight ? const Color(0xFF0F172A) : Colors.white;
+  final Color subCol = isDaylight
+      ? const Color(0xFF475569)
+      : AppTheme.textSecondary;
+
+  return venues.map((venue) {
+    final isSelected = venue.id == activeStadiumId;
+    final matchCount = matches.where((m) => m.stadiumId == venue.id).length;
+    final badgeTextCol =
+        ThemeData.estimateBrightnessForColor(venue.accentColor) ==
+            Brightness.light
+        ? Colors.black
+        : Colors.white;
+
+    return PopupMenuItem<String>(
+      key: ValueKey('${keyPrefix}_${venue.id}'),
+      value: venue.id,
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      child: SizedBox(
+        width: 244,
+        child: Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
+              decoration: BoxDecoration(
+                color: venue.accentColor,
+                borderRadius: BorderRadius.circular(7),
+              ),
+              child: Text(
+                venue.shortCode,
+                style: TextStyle(
+                  fontSize: 10,
+                  fontWeight: FontWeight.w900,
+                  color: badgeTextCol,
+                ),
+              ),
+            ),
+            const SizedBox(width: 9),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    venue.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: isSelected
+                          ? FontWeight.w800
+                          : FontWeight.w700,
+                      color: titleCol,
+                    ),
+                  ),
+                  Text(
+                    '${venue.city} • $matchCount Laga',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 10, color: subCol),
+                  ),
+                ],
+              ),
+            ),
+            if (isSelected) ...[
+              const SizedBox(width: 6),
+              Icon(
+                Icons.check_circle_rounded,
+                size: 16,
+                color: venue.accentColor,
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }).toList();
+}
+
 /// Full-screen continuous opening sequence mirroring the video reel flow:
 /// 1. Loading curtain ("Loading the stadium" + Skip)
 /// 2. Night fly-in over glowing Merah-Putih LED stadium + fireworks + title reveal
-/// 3. Seamless rise into Daylight Vector City Map with frosted "Upcoming matches" sheet
-class StadiumIntroOverlay extends StatefulWidget {
+/// 3. Seamless rise into Daylight Vector City Map with minimalist Stadium & Match Dropdowns
+class StadiumIntroOverlay extends StatelessWidget {
   final double progress; // 0.0 -> 1.0 across loading -> nightFlyIn -> home
   final Animation<double>? introAnimation;
   final bool isHomeSettled;
@@ -15,14 +102,13 @@ class StadiumIntroOverlay extends StatefulWidget {
   final MatchInfo match;
   final List<StadiumVenueInfo> venues;
   final String? selectedVenueId;
-  final ValueChanged<String?>? onSelectVenue;
-  final VoidCallback? onOpenVenuePicker;
+  final ValueChanged<String>? onSelectVenue;
+  final ValueChanged<MatchInfo>? onSelectMatch;
   final int minPriceIdr;
   final int myOrdersCount;
   final VoidCallback onSkip;
   final VoidCallback onToggleDayNight;
   final VoidCallback onChooseSeats;
-  final ValueChanged<MatchInfo>? onChooseMatch;
   final VoidCallback? onOpenMyTickets;
 
   const StadiumIntroOverlay({
@@ -36,23 +122,14 @@ class StadiumIntroOverlay extends StatefulWidget {
     this.venues = const [],
     this.selectedVenueId,
     this.onSelectVenue,
-    this.onOpenVenuePicker,
+    this.onSelectMatch,
     required this.minPriceIdr,
     this.myOrdersCount = 0,
     required this.onSkip,
     required this.onToggleDayNight,
     required this.onChooseSeats,
-    this.onChooseMatch,
     this.onOpenMyTickets,
   });
-
-  @override
-  State<StadiumIntroOverlay> createState() => _StadiumIntroOverlayState();
-}
-
-class _StadiumIntroOverlayState extends State<StadiumIntroOverlay> {
-  static const List<String> _filters = ['Semua', 'Piala Dunia', 'Liga 1'];
-  String _selectedFilter = 'Semua';
 
   String _formatMinPrice(int amount) {
     if (amount >= 1000000) {
@@ -62,29 +139,23 @@ class _StadiumIntroOverlayState extends State<StadiumIntroOverlay> {
     return 'Rp ${(amount / 1000).round()}rb';
   }
 
-  List<MatchInfo> _filteredMatches(List<MatchInfo> source) {
-    final venueFiltered = widget.selectedVenueId == null
-        ? source
-        : source.where((m) => m.stadiumId == widget.selectedVenueId).toList();
-    final base = venueFiltered.isEmpty ? source : venueFiltered;
-    if (_selectedFilter == 'Semua') return base;
-    final needle = _selectedFilter.toLowerCase();
-    final filtered = base
-        .where((m) => m.competition.toLowerCase().contains(needle))
-        .toList();
-    return filtered.isEmpty ? base : filtered;
-  }
-
   @override
   Widget build(BuildContext context) {
-    final isHomeSettled = widget.isHomeSettled;
-    final isHomeDaylight = widget.isHomeDaylight;
-    final match = widget.match;
-    final allMatches = widget.matches.isNotEmpty ? widget.matches : [match];
-    final filteredMatches = _filteredMatches(allMatches);
+    final allMatches = matches.isNotEmpty ? matches : [match];
+    final activeStadiumId = selectedVenueId ?? match.stadiumId;
+    final stadiumMatches = allMatches
+        .where((m) => m.stadiumId == activeStadiumId)
+        .toList();
+    final dropdownMatches = stadiumMatches.isEmpty
+        ? allMatches
+        : stadiumMatches;
+    final activeMatch = dropdownMatches.any((m) => m.id == match.id)
+        ? match
+        : dropdownMatches.first;
+    final itemMinPrice = activeMatch.minPriceIdr ?? minPriceIdr;
+
     final Animation<double> anim =
-        widget.introAnimation ??
-        AlwaysStoppedAnimation<double>(widget.progress);
+        introAnimation ?? AlwaysStoppedAnimation<double>(progress);
 
     final Color pillBg = isHomeDaylight
         ? Colors.white.withValues(alpha: 0.92)
@@ -99,8 +170,12 @@ class _StadiumIntroOverlayState extends State<StadiumIntroOverlay> {
         ? const Color(0xFF475569)
         : Colors.white70;
     final Color venuePillIconColor = isHomeDaylight
-        ? Color.lerp(match.venueAccentColor, const Color(0xFF0F172A), 0.18)!
-        : match.venueAccentColor;
+        ? Color.lerp(
+            activeMatch.venueAccentColor,
+            const Color(0xFF0F172A),
+            0.18,
+          )!
+        : activeMatch.venueAccentColor;
     final List<BoxShadow>? pillShadow = isHomeDaylight
         ? const [
             BoxShadow(
@@ -111,7 +186,7 @@ class _StadiumIntroOverlayState extends State<StadiumIntroOverlay> {
           ]
         : null;
 
-    final String heroHeadline = switch (match.stadiumId) {
+    final String heroHeadline = switch (activeMatch.stadiumId) {
       'jis' => 'Jakarta\nInternational',
       'gbla' => 'Gelora Bandung\nLautan Api',
       _ => 'Gelora Bung\nKarno',
@@ -126,7 +201,7 @@ class _StadiumIntroOverlayState extends State<StadiumIntroOverlay> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                '${match.venueCity.toUpperCase()} • INDONESIA',
+                '${activeMatch.venueCity.toUpperCase()} • INDONESIA',
                 style: const TextStyle(
                   fontSize: 10.5,
                   fontWeight: FontWeight.w800,
@@ -147,7 +222,7 @@ class _StadiumIntroOverlayState extends State<StadiumIntroOverlay> {
               ),
               const SizedBox(height: 8),
               Text(
-                match.stadiumName,
+                activeMatch.stadiumName,
                 style: TextStyle(
                   fontSize: 13.5,
                   fontWeight: FontWeight.w500,
@@ -173,7 +248,7 @@ class _StadiumIntroOverlayState extends State<StadiumIntroOverlay> {
             side: BorderSide(color: Colors.white.withValues(alpha: 0.2)),
           ),
         ),
-        onPressed: widget.onSkip,
+        onPressed: onSkip,
         child: const Text(
           'Skip >',
           style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
@@ -181,21 +256,97 @@ class _StadiumIntroOverlayState extends State<StadiumIntroOverlay> {
       ),
     );
 
+    final Color stadiumMenuBg = isHomeDaylight
+        ? Colors.white
+        : AppTheme.surfaceElevated;
+    final ShapeBorder stadiumMenuShape = RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(16),
+      side: BorderSide(
+        color: isHomeDaylight
+            ? const Color(0xFFE2E8F0)
+            : Colors.white.withValues(alpha: 0.14),
+      ),
+    );
+
     final Widget headerChild = SafeArea(
       bottom: false,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Flexible(
+              child: PopupMenuButton<String>(
+                key: const ValueKey('stadium_dropdown_button'),
+                enabled: venues.isNotEmpty && onSelectVenue != null,
+                initialValue: activeStadiumId,
+                offset: const Offset(0, 44),
+                color: stadiumMenuBg,
+                shape: stadiumMenuShape,
+                elevation: 8,
+                onSelected: (venueId) => onSelectVenue?.call(venueId),
+                itemBuilder: (_) => buildStadiumVenueMenuItems(
+                  venues: venues,
+                  matches: allMatches,
+                  activeStadiumId: activeStadiumId,
+                  isDaylight: isHomeDaylight,
+                ),
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 200),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 11,
+                    vertical: 8,
+                  ),
+                  decoration: BoxDecoration(
+                    color: pillBg,
+                    borderRadius: BorderRadius.circular(999),
+                    border: Border.all(
+                      color: activeMatch.venueAccentColor.withValues(
+                        alpha: isHomeDaylight ? 0.65 : 0.55,
+                      ),
+                    ),
+                    boxShadow: pillShadow,
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.stadium_outlined,
+                        size: 13.5,
+                        color: venuePillIconColor,
+                      ),
+                      const SizedBox(width: 5),
+                      Flexible(
+                        child: Text(
+                          '${activeMatch.venueShortCode} • ${activeMatch.venueCity}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w800,
+                            color: pillText,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 2),
+                      Icon(
+                        Icons.keyboard_arrow_down_rounded,
+                        size: 15,
+                        color: pillMutedText,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Row(
+              mainAxisSize: MainAxisSize.min,
               children: [
-                Flexible(
-                  child: InkWell(
-                    key: const ValueKey('open_venue_picker_button'),
-                    onTap: widget.onOpenVenuePicker,
+                if (onOpenMyTickets != null) ...[
+                  InkWell(
+                    key: const ValueKey('home_my_tickets_button'),
+                    onTap: onOpenMyTickets,
                     borderRadius: BorderRadius.circular(999),
                     child: AnimatedContainer(
                       duration: const Duration(milliseconds: 200),
@@ -207,9 +358,9 @@ class _StadiumIntroOverlayState extends State<StadiumIntroOverlay> {
                         color: pillBg,
                         borderRadius: BorderRadius.circular(999),
                         border: Border.all(
-                          color: match.venueAccentColor.withValues(
-                            alpha: isHomeDaylight ? 0.65 : 0.55,
-                          ),
+                          color: myOrdersCount > 0
+                              ? AppTheme.primary.withValues(alpha: 0.65)
+                              : pillBorder,
                         ),
                         boxShadow: pillShadow,
                       ),
@@ -217,194 +368,89 @@ class _StadiumIntroOverlayState extends State<StadiumIntroOverlay> {
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           Icon(
-                            Icons.stadium_outlined,
-                            size: 13.5,
-                            color: venuePillIconColor,
+                            Icons.confirmation_number_outlined,
+                            size: 14,
+                            color: myOrdersCount > 0
+                                ? (isHomeDaylight
+                                      ? const Color(0xFF059669)
+                                      : AppTheme.primary)
+                                : pillText,
                           ),
                           const SizedBox(width: 5),
-                          Flexible(
-                            child: Text(
-                              '${match.venueShortCode} • ${match.venueCity}',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w800,
-                                color: pillText,
-                              ),
+                          Text(
+                            'Tiket Saya',
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w800,
+                              color: pillText,
                             ),
                           ),
-                          if (widget.onOpenVenuePicker != null) ...[
-                            const SizedBox(width: 2),
-                            Icon(
-                              Icons.keyboard_arrow_down_rounded,
-                              size: 15,
-                              color: pillMutedText,
+                          if (myOrdersCount > 0) ...[
+                            const SizedBox(width: 5),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 5.5,
+                                vertical: 1,
+                              ),
+                              decoration: BoxDecoration(
+                                color: AppTheme.primary,
+                                borderRadius: BorderRadius.circular(999),
+                              ),
+                              child: Text(
+                                '$myOrdersCount',
+                                style: const TextStyle(
+                                  fontSize: 9.5,
+                                  fontWeight: FontWeight.w900,
+                                  color: Colors.black,
+                                ),
+                              ),
                             ),
                           ],
                         ],
                       ),
                     ),
                   ),
-                ),
-                const SizedBox(width: 8),
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    if (widget.onOpenMyTickets != null) ...[
-                      InkWell(
-                        key: const ValueKey('home_my_tickets_button'),
-                        onTap: widget.onOpenMyTickets,
-                        borderRadius: BorderRadius.circular(999),
-                        child: AnimatedContainer(
-                          duration: const Duration(milliseconds: 200),
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 11,
-                            vertical: 8,
-                          ),
-                          decoration: BoxDecoration(
-                            color: pillBg,
-                            borderRadius: BorderRadius.circular(999),
-                            border: Border.all(
-                              color: widget.myOrdersCount > 0
-                                  ? AppTheme.primary.withValues(alpha: 0.65)
-                                  : pillBorder,
-                            ),
-                            boxShadow: pillShadow,
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(
-                                Icons.confirmation_number_outlined,
-                                size: 14,
-                                color: widget.myOrdersCount > 0
-                                    ? (isHomeDaylight
-                                          ? const Color(0xFF059669)
-                                          : AppTheme.primary)
-                                    : pillText,
-                              ),
-                              const SizedBox(width: 5),
-                              Text(
-                                'Tiket Saya',
-                                style: TextStyle(
-                                  fontSize: 11.5,
-                                  fontWeight: FontWeight.w800,
-                                  color: pillText,
-                                ),
-                              ),
-                              if (widget.myOrdersCount > 0) ...[
-                                const SizedBox(width: 5),
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 5.5,
-                                    vertical: 1,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: AppTheme.primary,
-                                    borderRadius: BorderRadius.circular(999),
-                                  ),
-                                  child: Text(
-                                    '${widget.myOrdersCount}',
-                                    style: const TextStyle(
-                                      fontSize: 9.5,
-                                      fontWeight: FontWeight.w900,
-                                      color: Colors.black,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ],
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                    ],
-                    InkWell(
-                      key: const ValueKey('home_daylight_toggle'),
-                      onTap: widget.onToggleDayNight,
-                      borderRadius: BorderRadius.circular(999),
-                      child: AnimatedContainer(
-                        duration: const Duration(milliseconds: 200),
-                        padding: const EdgeInsets.all(10),
-                        decoration: BoxDecoration(
-                          color: pillBg,
-                          shape: BoxShape.circle,
-                          border: Border.all(color: pillBorder),
-                          boxShadow: pillShadow,
-                        ),
-                        child: Icon(
-                          isHomeDaylight
-                              ? Icons.nightlight_round
-                              : Icons.wb_sunny,
-                          size: 16,
-                          color: isHomeDaylight
-                              ? const Color(0xFF1E293B)
-                              : AppTheme.vipGold,
-                        ),
-                      ),
+                  const SizedBox(width: 8),
+                ],
+                InkWell(
+                  key: const ValueKey('home_daylight_toggle'),
+                  onTap: onToggleDayNight,
+                  borderRadius: BorderRadius.circular(999),
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 200),
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: pillBg,
+                      shape: BoxShape.circle,
+                      border: Border.all(color: pillBorder),
+                      boxShadow: pillShadow,
                     ),
-                  ],
+                    child: Icon(
+                      isHomeDaylight ? Icons.nightlight_round : Icons.wb_sunny,
+                      size: 16,
+                      color: isHomeDaylight
+                          ? const Color(0xFF1E293B)
+                          : AppTheme.vipGold,
+                    ),
+                  ),
                 ),
               ],
             ),
-          ),
-          if (widget.venues.isNotEmpty) ...[
-            const SizedBox(height: 8),
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: Row(
-                children: [
-                  _VenueSelectorChip(
-                    chipKey: const ValueKey('venue_selector_all'),
-                    label: 'Semua Stadion (${allMatches.length})',
-                    accentColor: AppTheme.accent,
-                    selected: widget.selectedVenueId == null,
-                    isDaylight: isHomeDaylight,
-                    onTap: () {
-                      setState(() => _selectedFilter = 'Semua');
-                      widget.onSelectVenue?.call(null);
-                    },
-                  ),
-                  ...widget.venues.map((venue) {
-                    final matchCount = allMatches
-                        .where((m) => m.stadiumId == venue.id)
-                        .length;
-                    return Padding(
-                      padding: const EdgeInsets.only(left: 6),
-                      child: _VenueSelectorChip(
-                        chipKey: ValueKey('venue_selector_${venue.id}'),
-                        label:
-                            '${venue.shortCode} • ${venue.city} ($matchCount)',
-                        accentColor: venue.accentColor,
-                        selected: widget.selectedVenueId == venue.id,
-                        isDaylight: isHomeDaylight,
-                        onTap: () {
-                          setState(() => _selectedFilter = 'Semua');
-                          widget.onSelectVenue?.call(venue.id);
-                        },
-                      ),
-                    );
-                  }),
-                ],
-              ),
-            ),
           ],
-        ],
+        ),
       ),
     );
 
     final Widget sheetChild = RepaintBoundary(
       child: Container(
-        padding: const EdgeInsets.fromLTRB(16, 15, 16, 12),
+        padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
         decoration: BoxDecoration(
           color: Colors.white.withValues(alpha: 0.94),
-          borderRadius: BorderRadius.circular(26),
+          borderRadius: BorderRadius.circular(24),
           border: Border.all(color: Colors.white),
           boxShadow: [
             BoxShadow(
-              color: Colors.black.withValues(alpha: 0.24),
+              color: Colors.black.withValues(alpha: 0.22),
               blurRadius: 20,
               offset: const Offset(0, 8),
             ),
@@ -412,15 +458,17 @@ class _StadiumIntroOverlayState extends State<StadiumIntroOverlay> {
         ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Row(
               children: [
                 const Expanded(
                   child: Text(
                     'Upcoming matches',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      fontSize: 18.5,
+                      fontSize: 17.5,
                       fontWeight: FontWeight.w900,
                       color: Color(0xFF0F172A),
                       letterSpacing: -0.4,
@@ -438,7 +486,7 @@ class _StadiumIntroOverlayState extends State<StadiumIntroOverlay> {
                     border: Border.all(color: const Color(0xFFBFDBFE)),
                   ),
                   child: Text(
-                    '${filteredMatches.length} Laga',
+                    '${activeMatch.venueShortCode} • ${dropdownMatches.length} Laga',
                     style: const TextStyle(
                       fontSize: 10.5,
                       fontWeight: FontWeight.w800,
@@ -448,340 +496,279 @@ class _StadiumIntroOverlayState extends State<StadiumIntroOverlay> {
                 ),
               ],
             ),
-            const SizedBox(height: 2),
-            const Text(
-              'Pilih pertandingan untuk melihat ketersediaan kursi dalam 3D.',
-              style: TextStyle(fontSize: 11.5, color: Color(0xFF475569)),
-            ),
-            if (allMatches.length > 1) ...[
-              const SizedBox(height: 9),
-              SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Row(
-                  children: _filters.map((filter) {
-                    final selected = _selectedFilter == filter;
-                    return Padding(
-                      padding: const EdgeInsets.only(right: 6),
-                      child: InkWell(
-                        key: ValueKey('match_filter_$filter'),
-                        onTap: () => setState(() => _selectedFilter = filter),
-                        borderRadius: BorderRadius.circular(999),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 11,
-                            vertical: 5,
-                          ),
+            const SizedBox(height: 10),
+            PopupMenuButton<MatchInfo>(
+              key: const ValueKey('match_dropdown_button'),
+              initialValue: activeMatch,
+              color: Colors.white,
+              elevation: 8,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(16),
+                side: const BorderSide(color: Color(0xFFE2E8F0)),
+              ),
+              onSelected: (selected) => onSelectMatch?.call(selected),
+              itemBuilder: (_) => dropdownMatches.map((item) {
+                final isSelected = item.id == activeMatch.id;
+                final priceText = _formatMinPrice(
+                  item.minPriceIdr ?? minPriceIdr,
+                );
+                return PopupMenuItem<MatchInfo>(
+                  key: ValueKey('match_dropdown_item_${item.id}'),
+                  value: item,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 7,
+                  ),
+                  child: SizedBox(
+                    width: 266,
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 8,
+                          height: 8,
                           decoration: BoxDecoration(
-                            color: selected
-                                ? const Color(0xFF0F172A)
-                                : const Color(0xFFF1F5F9),
-                            borderRadius: BorderRadius.circular(999),
-                            border: Border.all(
-                              color: selected
-                                  ? const Color(0xFF0F172A)
-                                  : const Color(0xFFCBD5E1),
-                            ),
-                          ),
-                          child: Text(
-                            filter,
-                            style: TextStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w700,
-                              color: selected
-                                  ? Colors.white
-                                  : const Color(0xFF334155),
-                            ),
+                            color: isSelected
+                                ? const Color(0xFF10B981)
+                                : const Color(0xFFCBD5E1),
+                            shape: BoxShape.circle,
                           ),
                         ),
-                      ),
-                    );
-                  }).toList(),
-                ),
-              ),
-            ],
-            const SizedBox(height: 10),
-            ConstrainedBox(
-              constraints: const BoxConstraints(maxHeight: 222),
-              child: ListView.separated(
-                padding: EdgeInsets.zero,
-                shrinkWrap: true,
-                itemCount: filteredMatches.length,
-                separatorBuilder: (_, __) => const SizedBox(height: 9),
-                itemBuilder: (context, index) {
-                  final item = filteredMatches[index];
-                  final itemMinPrice = item.minPriceIdr ?? widget.minPriceIdr;
-                  final isPrimaryCta = item.id == allMatches.first.id;
-                  return Container(
-                    key: ValueKey('match_card_${item.id}'),
-                    padding: const EdgeInsets.fromLTRB(12, 10, 12, 11),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFF8FAFC),
-                      borderRadius: BorderRadius.circular(18),
-                      border: Border.all(
-                        color: item.id == match.id
-                            ? const Color(0xFF93C5FD)
-                            : const Color(0xFFE2E8F0),
-                      ),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            Container(
-                              width: 7,
-                              height: 7,
-                              decoration: const BoxDecoration(
-                                color: Color(0xFF10B981),
-                                shape: BoxShape.circle,
-                              ),
-                            ),
-                            const SizedBox(width: 6),
-                            Expanded(
-                              child: Text(
-                                widget.selectedVenueId == null
-                                    ? '${item.venueShortCode} • ${item.competition}'
-                                    : item.competition,
+                        const SizedBox(width: 9),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                '${item.homeTeam} vs ${item.awayTeam}',
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  fontSize: 10.5,
-                                  fontWeight: FontWeight.w700,
-                                  color: Color(0xFF475569),
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  fontWeight: isSelected
+                                      ? FontWeight.w800
+                                      : FontWeight.w700,
+                                  color: const Color(0xFF0F172A),
                                 ),
                               ),
-                            ),
-                            const SizedBox(width: 6),
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 7,
-                                vertical: 2.5,
-                              ),
-                              decoration: BoxDecoration(
-                                color: const Color(0xFFEFF6FF),
-                                borderRadius: BorderRadius.circular(999),
-                                border: Border.all(
-                                  color: const Color(0xFFBFDBFE),
-                                ),
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  const Icon(
-                                    Icons.schedule_rounded,
-                                    size: 10.5,
-                                    color: Color(0xFF1D4ED8),
-                                  ),
-                                  const SizedBox(width: 3),
-                                  Text(
-                                    item.kickoffLabel,
-                                    style: const TextStyle(
-                                      fontSize: 9.5,
-                                      fontWeight: FontWeight.w700,
-                                      color: Color(0xFF1D4ED8),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 4),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                '${item.stadiumName} (${item.venueCity})',
+                              Text(
+                                '${item.competition} • ${item.kickoffLabel} • $priceText',
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: const TextStyle(
                                   fontSize: 10,
-                                  fontWeight: FontWeight.w600,
                                   color: Color(0xFF64748B),
                                 ),
                               ),
-                            ),
-                            const SizedBox(width: 6),
-                            Text(
-                              item.countdownLabel,
+                            ],
+                          ),
+                        ),
+                        if (isSelected) ...[
+                          const SizedBox(width: 6),
+                          const Icon(
+                            Icons.check_circle_rounded,
+                            size: 16,
+                            color: Color(0xFF1D4ED8),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                );
+              }).toList(),
+              child: Container(
+                padding: const EdgeInsets.fromLTRB(12, 10, 10, 10),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFF8FAFC),
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: const Color(0xFFCBD5E1)),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      children: [
+                        _CircleTeamPill(
+                          label: TeamVisualHelper.code(activeMatch.homeTeam),
+                          color: TeamVisualHelper.color(activeMatch.homeTeam),
+                          size: 28,
+                        ),
+                        const SizedBox(width: 7),
+                        Expanded(
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: Alignment.centerLeft,
+                            child: Text(
+                              activeMatch.homeTeam,
                               maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
                               style: const TextStyle(
-                                fontSize: 10,
+                                fontSize: 13.5,
                                 fontWeight: FontWeight.w800,
-                                color: Color(0xFF059669),
+                                color: Color(0xFF0F172A),
+                                letterSpacing: -0.2,
                               ),
                             ),
-                          ],
+                          ),
                         ),
-                        const SizedBox(height: 8),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: Row(
-                                children: [
-                                  _CircleTeamPill(
-                                    label: TeamVisualHelper.code(item.homeTeam),
-                                    color: TeamVisualHelper.color(
-                                      item.homeTeam,
-                                    ),
-                                    size: 32,
-                                  ),
-                                  const SizedBox(width: 7),
-                                  Flexible(
-                                    child: FittedBox(
-                                      fit: BoxFit.scaleDown,
-                                      alignment: Alignment.centerLeft,
-                                      child: Text(
-                                        item.homeTeam,
-                                        maxLines: 1,
-                                        style: const TextStyle(
-                                          fontSize: 13.5,
-                                          fontWeight: FontWeight.w800,
-                                          color: Color(0xFF0F172A),
-                                          letterSpacing: -0.2,
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
+                        Container(
+                          margin: const EdgeInsets.symmetric(horizontal: 5),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6.5,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFE2E8F0),
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                          child: const Text(
+                            'VS',
+                            style: TextStyle(
+                              fontSize: 8.5,
+                              fontWeight: FontWeight.w900,
+                              color: Color(0xFF475569),
                             ),
-                            Container(
-                              margin: const EdgeInsets.symmetric(horizontal: 5),
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 7,
-                                vertical: 2.5,
-                              ),
-                              decoration: BoxDecoration(
-                                color: const Color(0xFFE2E8F0),
-                                borderRadius: BorderRadius.circular(999),
-                              ),
-                              child: const Text(
-                                'VS',
-                                style: TextStyle(
-                                  fontSize: 9,
-                                  fontWeight: FontWeight.w900,
-                                  color: Color(0xFF475569),
-                                  letterSpacing: 0.5,
-                                ),
-                              ),
-                            ),
-                            Expanded(
-                              child: Row(
-                                mainAxisAlignment: MainAxisAlignment.end,
-                                children: [
-                                  Flexible(
-                                    child: FittedBox(
-                                      fit: BoxFit.scaleDown,
-                                      alignment: Alignment.centerRight,
-                                      child: Text(
-                                        item.awayTeam,
-                                        maxLines: 1,
-                                        textAlign: TextAlign.right,
-                                        style: const TextStyle(
-                                          fontSize: 13.5,
-                                          fontWeight: FontWeight.w800,
-                                          color: Color(0xFF0F172A),
-                                          letterSpacing: -0.2,
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                  const SizedBox(width: 7),
-                                  _CircleTeamPill(
-                                    label: TeamVisualHelper.code(item.awayTeam),
-                                    color: TeamVisualHelper.color(
-                                      item.awayTeam,
-                                    ),
-                                    size: 32,
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
+                          ),
                         ),
-                        const SizedBox(height: 10),
-                        const Divider(
-                          height: 1,
-                          thickness: 1,
-                          color: Color(0xFFE2E8F0),
+                        Expanded(
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: Alignment.centerRight,
+                            child: Text(
+                              activeMatch.awayTeam,
+                              maxLines: 1,
+                              style: const TextStyle(
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.w800,
+                                color: Color(0xFF0F172A),
+                                letterSpacing: -0.2,
+                              ),
+                            ),
+                          ),
                         ),
-                        const SizedBox(height: 9),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    item.availableSeatsTotal != null
-                                        ? 'Harga mulai • ${item.availableSeatsTotal} kursi'
-                                        : 'Harga mulai',
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                      fontSize: 10,
-                                      color: Color(0xFF64748B),
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 1),
-                                  Text(
-                                    _formatMinPrice(itemMinPrice),
-                                    style: const TextStyle(
-                                      fontSize: 14.5,
-                                      fontWeight: FontWeight.w900,
-                                      color: Color(0xFF0F172A),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            FilledButton(
-                              key: isPrimaryCta
-                                  ? const ValueKey('choose_seats_button')
-                                  : ValueKey('choose_seats_${item.id}'),
-                              style: FilledButton.styleFrom(
-                                backgroundColor: const Color(0xFF1D4ED8),
-                                foregroundColor: Colors.white,
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 15,
-                                  vertical: 10,
-                                ),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(12),
-                                ),
-                              ),
-                              onPressed: () {
-                                if (widget.onChooseMatch != null) {
-                                  widget.onChooseMatch!(item);
-                                } else {
-                                  widget.onChooseSeats();
-                                }
-                              },
-                              child: const Text(
-                                'Choose seats',
-                                style: TextStyle(
-                                  fontWeight: FontWeight.w800,
-                                  fontSize: 12.5,
-                                ),
-                              ),
-                            ),
-                          ],
+                        const SizedBox(width: 7),
+                        _CircleTeamPill(
+                          label: TeamVisualHelper.code(activeMatch.awayTeam),
+                          color: TeamVisualHelper.color(activeMatch.awayTeam),
+                          size: 28,
+                        ),
+                        const SizedBox(width: 6),
+                        Container(
+                          padding: const EdgeInsets.all(3),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFE2E8F0),
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: const Icon(
+                            Icons.keyboard_arrow_down_rounded,
+                            size: 16,
+                            color: Color(0xFF334155),
+                          ),
                         ),
                       ],
                     ),
-                  );
-                },
+                    const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        Container(
+                          width: 6,
+                          height: 6,
+                          decoration: const BoxDecoration(
+                            color: Color(0xFF10B981),
+                            shape: BoxShape.circle,
+                          ),
+                        ),
+                        const SizedBox(width: 5),
+                        Expanded(
+                          child: Text(
+                            activeMatch.competition,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 10,
+                              fontWeight: FontWeight.w700,
+                              color: Color(0xFF475569),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        const Icon(
+                          Icons.schedule_rounded,
+                          size: 11,
+                          color: Color(0xFF1D4ED8),
+                        ),
+                        const SizedBox(width: 3),
+                        Flexible(
+                          child: Text(
+                            '${activeMatch.kickoffLabel} • ${activeMatch.countdownLabel}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 10,
+                              fontWeight: FontWeight.w700,
+                              color: Color(0xFF1D4ED8),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
               ),
             ),
-            const SizedBox(height: 7),
-            const Center(
-              child: Text(
-                'Multi-Stadion Indonesia • 3D Interactive Map',
-                style: TextStyle(fontSize: 10, color: Color(0xFF64748B)),
-              ),
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        activeMatch.availableSeatsTotal != null
+                            ? 'Harga mulai • ${activeMatch.availableSeatsTotal} kursi'
+                            : 'Harga mulai',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 10,
+                          color: Color(0xFF64748B),
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const SizedBox(height: 1),
+                      Text(
+                        _formatMinPrice(itemMinPrice),
+                        style: const TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w900,
+                          color: Color(0xFF0F172A),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                FilledButton(
+                  key: const ValueKey('choose_seats_button'),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: const Color(0xFF1D4ED8),
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 11,
+                    ),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                  onPressed: onChooseSeats,
+                  child: const Text(
+                    'Choose seats',
+                    style: TextStyle(
+                      fontWeight: FontWeight.w800,
+                      fontSize: 12.5,
+                    ),
+                  ),
+                ),
+              ],
             ),
           ],
         ),
@@ -969,92 +956,6 @@ class _CircleTeamPill extends StatelessWidget {
           fontSize: 10.5,
           fontWeight: FontWeight.w900,
         ).copyWith(color: color),
-      ),
-    );
-  }
-}
-
-class _VenueSelectorChip extends StatelessWidget {
-  final Key? chipKey;
-  final String label;
-  final Color accentColor;
-  final bool selected;
-  final bool isDaylight;
-  final VoidCallback onTap;
-
-  const _VenueSelectorChip({
-    this.chipKey,
-    required this.label,
-    required this.accentColor,
-    required this.selected,
-    required this.isDaylight,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final Color chipBg = selected
-        ? Color.alphaBlend(
-            accentColor.withValues(alpha: isDaylight ? 0.16 : 0.22),
-            isDaylight
-                ? Colors.white
-                : const Color(0xFF0F172A).withValues(alpha: 0.86),
-          )
-        : (isDaylight
-              ? Colors.white.withValues(alpha: 0.92)
-              : const Color(0xFF0F172A).withValues(alpha: 0.82));
-    final Color chipBorder = selected
-        ? accentColor
-        : (isDaylight
-              ? const Color(0xFFCBD5E1)
-              : Colors.white.withValues(alpha: 0.16));
-    final Color chipTextColor = isDaylight
-        ? (selected ? const Color(0xFF0F172A) : const Color(0xFF334155))
-        : (selected ? Colors.white : const Color(0xFFCBD5E1));
-
-    return InkWell(
-      key: chipKey,
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(999),
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 160),
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-        decoration: BoxDecoration(
-          color: chipBg,
-          borderRadius: BorderRadius.circular(999),
-          border: Border.all(color: chipBorder, width: selected ? 1.4 : 1.0),
-          boxShadow: isDaylight
-              ? const [
-                  BoxShadow(
-                    color: Color(0x140F172A),
-                    blurRadius: 8,
-                    offset: Offset(0, 2),
-                  ),
-                ]
-              : null,
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              width: 7,
-              height: 7,
-              decoration: BoxDecoration(
-                color: accentColor,
-                shape: BoxShape.circle,
-              ),
-            ),
-            const SizedBox(width: 6),
-            Text(
-              label,
-              style: TextStyle(
-                fontSize: 10.5,
-                fontWeight: FontWeight.w800,
-                color: chipTextColor,
-              ),
-            ),
-          ],
-        ),
       ),
     );
   }
