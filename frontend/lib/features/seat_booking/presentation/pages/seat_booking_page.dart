@@ -20,12 +20,16 @@ class SeatBookingPage extends StatefulWidget {
   final bool enablePersistence;
   final String? sessionStorageKey;
   final bool autoConnect;
+  final bool? isDaylight;
+  final ValueChanged<bool>? onDaylightChanged;
 
   const SeatBookingPage({
     super.key,
     this.enablePersistence = true,
     this.sessionStorageKey,
     this.autoConnect = true,
+    this.isDaylight,
+    this.onDaylightChanged,
   });
 
   @override
@@ -39,12 +43,22 @@ class _SeatBookingPageState extends State<SeatBookingPage>
   late final AnimationController _roofOpenController;
 
   _ExperiencePhase _phase = _ExperiencePhase.intro;
-  bool _homeDaylight = true;
+  late bool _localDaylight;
   int _activeStep = 0; // 0 = Peta Stadion 3D, 1 = Pilih Kursi 3D & POV
+
+  bool get _isDaylight => widget.isDaylight ?? _localDaylight;
+
+  void _setDaylight(bool value) {
+    if (_localDaylight != value) {
+      setState(() => _localDaylight = value);
+    }
+    widget.onDaylightChanged?.call(value);
+  }
 
   @override
   void initState() {
     super.initState();
+    _localDaylight = widget.isDaylight ?? true;
     _controller = BookingController(
       autoConnect: widget.autoConnect,
       enablePersistence: widget.enablePersistence,
@@ -145,6 +159,8 @@ class _SeatBookingPageState extends State<SeatBookingPage>
         initialSeatA: pair.seatA,
         initialStandB: pair.standB,
         initialSeatB: pair.seatB,
+        initialDaylight: _isDaylight,
+        onDaylightChanged: _setDaylight,
         formatIdr: _formatIdr,
         onChooseSeat: (chosenStand, chosenSeat) {
           _controller.selectStand(chosenStand);
@@ -171,6 +187,8 @@ class _SeatBookingPageState extends State<SeatBookingPage>
           initialSeat: seat,
           match: _controller.match,
           standSeats: _controller.currentStandSeats,
+          initialDaylight: _isDaylight,
+          onDaylightChanged: _setDaylight,
           onStepSeat: (current, {int dRow = 0, int dCol = 0}) =>
               _controller.findAdjacentSeat(current, dRow: dRow, dCol: dCol),
           onSelectSeat: (target) => _controller.selectSeatFromPov(target),
@@ -255,6 +273,8 @@ class _SeatBookingPageState extends State<SeatBookingPage>
         order: order,
         stands: _controller.stands,
         targetStand: targetStand,
+        initialDaylight: _isDaylight,
+        onDaylightChanged: _setDaylight,
         onClose: () => Navigator.of(ctx).pop(),
       ),
     );
@@ -298,41 +318,46 @@ class _SeatBookingPageState extends State<SeatBookingPage>
   ) async {
     final confirmed = await showDialog<bool>(
       context: context,
-      builder: (dialogCtx) => AlertDialog(
-        backgroundColor: AppTheme.surface,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: const Text(
-          'Ajukan Refund Tiket?',
-          style: TextStyle(
-            fontSize: 16,
-            fontWeight: FontWeight.w800,
-            color: Colors.white,
+      builder: (dialogCtx) {
+        final p = AppTheme.of(dialogCtx);
+        return AlertDialog(
+          backgroundColor: p.surface,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
           ),
-        ),
-        content: Text(
-          'Tiket ${order.bookingCode} (${order.seats.map((s) => s.displayCode).join(', ')}) akan dibatalkan, dana dikembalikan, dan kursi segera dilepas kembali ke publik.',
-          style: const TextStyle(
-            fontSize: 12.5,
-            color: AppTheme.textSecondary,
-            height: 1.4,
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogCtx).pop(false),
-            child: const Text('Batal'),
-          ),
-          FilledButton(
-            key: const ValueKey('confirm_refund_dialog_button'),
-            style: FilledButton.styleFrom(
-              backgroundColor: AppTheme.danger,
-              foregroundColor: Colors.white,
+          title: Text(
+            'Ajukan Refund Tiket?',
+            style: TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.w800,
+              color: p.textPrimary,
             ),
-            onPressed: () => Navigator.of(dialogCtx).pop(true),
-            child: const Text('Ya, Refund'),
           ),
-        ],
-      ),
+          content: Text(
+            'Tiket ${order.bookingCode} (${order.seats.map((s) => s.displayCode).join(', ')}) akan dibatalkan, dana dikembalikan, dan kursi segera dilepas kembali ke publik.',
+            style: TextStyle(
+              fontSize: 12.5,
+              color: p.textSecondary,
+              height: 1.4,
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogCtx).pop(false),
+              child: const Text('Batal'),
+            ),
+            FilledButton(
+              key: const ValueKey('confirm_refund_dialog_button'),
+              style: FilledButton.styleFrom(
+                backgroundColor: p.danger,
+                foregroundColor: Colors.white,
+              ),
+              onPressed: () => Navigator.of(dialogCtx).pop(true),
+              child: const Text('Ya, Refund'),
+            ),
+          ],
+        );
+      },
     );
     if (confirmed != true || !mounted) return;
 
@@ -471,103 +496,115 @@ class _SeatBookingPageState extends State<SeatBookingPage>
         final stand = _controller.selectedStand;
         final focusedSeat = _controller.focusedSeatForPov;
 
-        if (_phase != _ExperiencePhase.booking) {
-          return _buildContinuousIntroOrHome(stand);
-        }
+        Widget buildContent(BuildContext themedCtx) {
+          if (_phase != _ExperiencePhase.booking) {
+            return _buildContinuousIntroOrHome(stand);
+          }
 
-        return Scaffold(
-          body: SafeArea(
-            bottom: false,
-            child: Column(
-              children: [
-                // 1. Broadcast Match Header + Back to Home + Live Sync + Lock Timer + Tiket Saya
-                _MatchBroadcastHeader(
-                  match: _controller.match,
-                  hasActiveLock: _controller.hasActiveLock,
-                  remainingLockLabel: _formatTimer(
-                    _controller.remainingLockSeconds,
+          final p = AppTheme.of(themedCtx);
+          return Scaffold(
+            body: SafeArea(
+              bottom: false,
+              child: Column(
+                children: [
+                  // 1. Broadcast Match Header + Back to Home + Live Sync + Day/Night + Lock Timer + Tiket Saya
+                  _MatchBroadcastHeader(
+                    match: _controller.match,
+                    hasActiveLock: _controller.hasActiveLock,
+                    remainingLockLabel: _formatTimer(
+                      _controller.remainingLockSeconds,
+                    ),
+                    connectionStatus: _controller.connectionStatus,
+                    isRealtimeConnected: _controller.isRealtimeConnected,
+                    myOrdersCount: _controller.myOrdersCount,
+                    isDaylight: _isDaylight,
+                    onToggleDayNight: () => _setDaylight(!_isDaylight),
+                    onBackToHome: _returnToHome,
+                    onRetrySync: _controller.syncWithBackend,
+                    onOpenMyTickets: _openMyTicketsSheet,
                   ),
-                  connectionStatus: _controller.connectionStatus,
-                  isRealtimeConnected: _controller.isRealtimeConnected,
-                  myOrdersCount: _controller.myOrdersCount,
-                  onBackToHome: _returnToHome,
-                  onRetrySync: _controller.syncWithBackend,
-                  onOpenMyTickets: _openMyTicketsSheet,
-                ),
 
-                // 2. Clean 2-Stage Navigation Pill Switcher
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
-                  child: Container(
-                    padding: const EdgeInsets.all(4),
-                    decoration: BoxDecoration(
-                      color: AppTheme.surface,
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(
-                        color: Colors.white.withValues(alpha: 0.08),
+                  // 2. Clean 2-Stage Navigation Pill Switcher
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
+                    child: Container(
+                      padding: const EdgeInsets.all(4),
+                      decoration: BoxDecoration(
+                        color: p.surface,
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: p.borderSubtle),
+                      ),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: _StageTabButton(
+                              indexLabel: '1',
+                              title: 'Peta Stadion 3D',
+                              isActive: _activeStep == 0,
+                              onTap: () => setState(() => _activeStep = 0),
+                            ),
+                          ),
+                          const SizedBox(width: 4),
+                          Expanded(
+                            child: _StageTabButton(
+                              indexLabel: '2',
+                              title: 'Kursi 3D (${stand.shortCode})',
+                              isActive: _activeStep == 1,
+                              onTap: () => setState(() => _activeStep = 1),
+                            ),
+                          ),
+                        ],
                       ),
                     ),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: _StageTabButton(
-                            indexLabel: '1',
-                            title: 'Peta Stadion 3D',
-                            isActive: _activeStep == 0,
-                            onTap: () => setState(() => _activeStep = 0),
-                          ),
-                        ),
-                        const SizedBox(width: 4),
-                        Expanded(
-                          child: _StageTabButton(
-                            indexLabel: '2',
-                            title: 'Kursi 3D (${stand.shortCode})',
-                            isActive: _activeStep == 1,
-                            onTap: () => setState(() => _activeStep = 1),
-                          ),
-                        ),
-                      ],
+                  ),
+
+                  // 3. Stage Content with Smooth Top-Aligned Animated Transition
+                  Expanded(
+                    child: AnimatedSwitcher(
+                      duration: const Duration(milliseconds: 260),
+                      switchInCurve: Curves.easeOutCubic,
+                      switchOutCurve: Curves.easeInCubic,
+                      layoutBuilder: (currentChild, previousChildren) {
+                        return Stack(
+                          alignment: Alignment.topCenter,
+                          children: <Widget>[
+                            ...previousChildren,
+                            if (currentChild != null) currentChild,
+                          ],
+                        );
+                      },
+                      child: _activeStep == 0
+                          ? _buildOverviewStage(stand, focusedSeat)
+                          : _buildSeatSelectorStage(stand, focusedSeat),
                     ),
                   ),
-                ),
-
-                // 3. Stage Content with Smooth Top-Aligned Animated Transition
-                Expanded(
-                  child: AnimatedSwitcher(
-                    duration: const Duration(milliseconds: 260),
-                    switchInCurve: Curves.easeOutCubic,
-                    switchOutCurve: Curves.easeInCubic,
-                    layoutBuilder: (currentChild, previousChildren) {
-                      return Stack(
-                        alignment: Alignment.topCenter,
-                        children: <Widget>[
-                          ...previousChildren,
-                          if (currentChild != null) currentChild,
-                        ],
-                      );
-                    },
-                    child: _activeStep == 0
-                        ? _buildOverviewStage(stand, focusedSeat)
-                        : _buildSeatSelectorStage(stand, focusedSeat),
-                  ),
-                ),
-              ],
+                ],
+              ),
             ),
-          ),
-          bottomNavigationBar: _controller.selectedSeats.isEmpty
-              ? null
-              : _CheckoutDockBar(
-                  selectedSeats: _controller.selectedSeats,
-                  totalPriceFormatted: _formatIdr(_controller.totalPriceIdr),
-                  lockTimerFormatted: _formatTimer(
-                    _controller.remainingLockSeconds,
+            bottomNavigationBar: _controller.selectedSeats.isEmpty
+                ? null
+                : _CheckoutDockBar(
+                    selectedSeats: _controller.selectedSeats,
+                    totalPriceFormatted: _formatIdr(_controller.totalPriceIdr),
+                    lockTimerFormatted: _formatTimer(
+                      _controller.remainingLockSeconds,
+                    ),
+                    standLookup: _controller.standById,
+                    isCheckingOut: _controller.isCheckingOut,
+                    onRemoveSeat: (seat) =>
+                        _controller.toggleSeatSelection(seat),
+                    onCheckout: _handleCheckout,
                   ),
-                  standLookup: _controller.standById,
-                  isCheckingOut: _controller.isCheckingOut,
-                  onRemoveSeat: (seat) => _controller.toggleSeatSelection(seat),
-                  onCheckout: _handleCheckout,
-                ),
-        );
+          );
+        }
+
+        if (widget.isDaylight == null) {
+          return Theme(
+            data: _isDaylight ? AppTheme.lightTheme : AppTheme.darkTheme,
+            child: Builder(builder: buildContent),
+          );
+        }
+        return buildContent(context);
       },
     );
   }
@@ -578,8 +615,8 @@ class _SeatBookingPageState extends State<SeatBookingPage>
         .map((s) => s.priceIdr)
         .reduce(math.min);
 
-    final double homeDaylight = _homeDaylight ? 1.0 : 0.0;
-    final double homeLedGlow = _homeDaylight ? 0.0 : 0.9;
+    final double homeDaylight = _isDaylight ? 1.0 : 0.0;
+    final double homeLedGlow = _isDaylight ? 0.0 : 0.9;
 
     return Scaffold(
       backgroundColor: const Color(0xFF0A1D3D),
@@ -610,7 +647,7 @@ class _SeatBookingPageState extends State<SeatBookingPage>
             progress: isHome ? 1.0 : _introController.value,
             introAnimation: isHome ? null : _introController,
             isHomeSettled: isHome,
-            isHomeDaylight: _homeDaylight,
+            isHomeDaylight: _isDaylight,
             matches: _controller.matches,
             match: _controller.match,
             venues: _controller.venues,
@@ -621,8 +658,7 @@ class _SeatBookingPageState extends State<SeatBookingPage>
             minPriceIdr: minPrice,
             myOrdersCount: _controller.myOrdersCount,
             onSkip: _skipIntroToHome,
-            onToggleDayNight: () =>
-                setState(() => _homeDaylight = !_homeDaylight),
+            onToggleDayNight: () => _setDaylight(!_isDaylight),
             onChooseSeats: _enterBookingFromHome,
             onOpenMyTickets: _openMyTicketsSheet,
           ),
@@ -632,6 +668,10 @@ class _SeatBookingPageState extends State<SeatBookingPage>
   }
 
   Widget _buildOverviewStage(StadiumStand stand, SeatEntity? focusedSeat) {
+    final p = AppTheme.of(context);
+    final Color ctaFill = p.buttonFillForCategory(stand.accentColor);
+    final Color ctaFg = p.onColor(ctaFill);
+
     return SingleChildScrollView(
       key: const ValueKey('stage-overview'),
       padding: const EdgeInsets.fromLTRB(16, 2, 16, 16),
@@ -653,14 +693,10 @@ class _SeatBookingPageState extends State<SeatBookingPage>
                   selectedStand: stand,
                   onStandSelected: _controller.selectStand,
                   showCityMap: true,
-                  initialDaylightMap: _homeDaylight,
-                  onDaylightChanged: (isDaylight) {
-                    if (mounted && _homeDaylight != isDaylight) {
-                      setState(() => _homeDaylight = isDaylight);
-                    }
-                  },
+                  initialDaylightMap: _isDaylight,
+                  onDaylightChanged: _setDaylight,
                   roofOpacity: roofAlpha,
-                  ledRingIntensity: _homeDaylight ? 0.0 : 0.85,
+                  ledRingIntensity: _isDaylight ? 0.0 : 0.85,
                 );
               },
             ),
@@ -678,6 +714,9 @@ class _SeatBookingPageState extends State<SeatBookingPage>
                 final item = _controller.stands[index];
                 final isSelected = item.id == stand.id;
                 final available = _controller.availableCountForStand(item.id);
+                final Color itemCategoryCol = p.readableCategory(
+                  item.accentColor,
+                );
 
                 return InkWell(
                   onTap: () => _controller.selectStand(item),
@@ -691,13 +730,16 @@ class _SeatBookingPageState extends State<SeatBookingPage>
                     ),
                     decoration: BoxDecoration(
                       color: isSelected
-                          ? item.accentColor.withValues(alpha: 0.16)
-                          : AppTheme.surface,
+                          ? Color.alphaBlend(
+                              itemCategoryCol.withValues(
+                                alpha: p.isDark ? 0.16 : 0.12,
+                              ),
+                              p.surface,
+                            )
+                          : p.surface,
                       borderRadius: BorderRadius.circular(14),
                       border: Border.all(
-                        color: isSelected
-                            ? item.accentColor
-                            : Colors.white.withValues(alpha: 0.08),
+                        color: isSelected ? itemCategoryCol : p.borderSubtle,
                         width: isSelected ? 1.5 : 1.0,
                       ),
                     ),
@@ -711,7 +753,7 @@ class _SeatBookingPageState extends State<SeatBookingPage>
                               width: 7,
                               height: 7,
                               decoration: BoxDecoration(
-                                color: item.accentColor,
+                                color: itemCategoryCol,
                                 shape: BoxShape.circle,
                               ),
                             ),
@@ -721,21 +763,21 @@ class _SeatBookingPageState extends State<SeatBookingPage>
                                 item.shortCode,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 11.5,
                                   fontWeight: FontWeight.w800,
-                                  color: AppTheme.textPrimary,
+                                  color: p.textPrimary,
                                 ),
                               ),
                             ),
-                            Icon(Icons.star, size: 10, color: item.accentColor),
+                            Icon(Icons.star, size: 10, color: itemCategoryCol),
                             const SizedBox(width: 2),
                             Text(
                               item.viewRating.toStringAsFixed(1),
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 10,
                                 fontWeight: FontWeight.w700,
-                                color: AppTheme.textSecondary,
+                                color: p.textSecondary,
                               ),
                             ),
                           ],
@@ -752,7 +794,7 @@ class _SeatBookingPageState extends State<SeatBookingPage>
                                   style: TextStyle(
                                     fontSize: 11.5,
                                     fontWeight: FontWeight.w800,
-                                    color: item.accentColor,
+                                    color: itemCategoryCol,
                                   ),
                                 ),
                               ),
@@ -760,9 +802,9 @@ class _SeatBookingPageState extends State<SeatBookingPage>
                             const SizedBox(width: 6),
                             Text(
                               '$available kursi',
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 10,
-                                color: AppTheme.textSecondary,
+                                color: p.textSecondary,
                               ),
                             ),
                           ],
@@ -796,8 +838,8 @@ class _SeatBookingPageState extends State<SeatBookingPage>
             height: 48,
             child: FilledButton.icon(
               style: FilledButton.styleFrom(
-                backgroundColor: stand.accentColor,
-                foregroundColor: Colors.black,
+                backgroundColor: ctaFill,
+                foregroundColor: ctaFg,
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(14),
                 ),
@@ -910,6 +952,8 @@ class _MatchBroadcastHeader extends StatelessWidget {
   final BackendConnectionStatus connectionStatus;
   final bool isRealtimeConnected;
   final int myOrdersCount;
+  final bool isDaylight;
+  final VoidCallback onToggleDayNight;
   final VoidCallback onBackToHome;
   final VoidCallback onRetrySync;
   final VoidCallback onOpenMyTickets;
@@ -921,6 +965,8 @@ class _MatchBroadcastHeader extends StatelessWidget {
     required this.connectionStatus,
     required this.isRealtimeConnected,
     required this.myOrdersCount,
+    required this.isDaylight,
+    required this.onToggleDayNight,
     required this.onBackToHome,
     required this.onRetrySync,
     required this.onOpenMyTickets,
@@ -928,13 +974,14 @@ class _MatchBroadcastHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = AppTheme.of(context);
     final (String badgeText, Color badgeColor) = switch (connectionStatus) {
       BackendConnectionStatus.connected when isRealtimeConnected => (
         'Live WS',
-        AppTheme.primary,
+        p.primary,
       ),
-      BackendConnectionStatus.connecting => ('Sync', AppTheme.accent),
-      _ => ('Lokal', const Color(0xFFF59E0B)),
+      BackendConnectionStatus.connecting => ('Sync', p.accent),
+      _ => ('Lokal', p.vipGold),
     };
 
     final homeCode = TeamVisualHelper.code(match.homeTeam);
@@ -952,10 +999,10 @@ class _MatchBroadcastHeader extends StatelessWidget {
               padding: EdgeInsets.zero,
             ),
             onPressed: onBackToHome,
-            icon: const Icon(
+            icon: Icon(
               Icons.arrow_back_ios_new_rounded,
               size: 16,
-              color: Colors.white,
+              color: p.textPrimary,
             ),
           ),
           const SizedBox(width: 4),
@@ -997,10 +1044,10 @@ class _MatchBroadcastHeader extends StatelessWidget {
                   '${match.homeTeam} vs ${match.awayTeam}',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 15,
                     fontWeight: FontWeight.w800,
-                    color: AppTheme.textPrimary,
+                    color: p.textPrimary,
                     letterSpacing: -0.3,
                   ),
                 ),
@@ -1060,9 +1107,9 @@ class _MatchBroadcastHeader extends StatelessWidget {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         softWrap: false,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 10.5,
-                          color: AppTheme.textSecondary,
+                          color: p.textSecondary,
                         ),
                       ),
                     ),
@@ -1076,34 +1123,50 @@ class _MatchBroadcastHeader extends StatelessWidget {
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 5),
               decoration: BoxDecoration(
-                color: AppTheme.vipGold.withValues(alpha: 0.16),
+                color: p.vipGold.withValues(alpha: 0.16),
                 borderRadius: BorderRadius.circular(999),
-                border: Border.all(
-                  color: AppTheme.vipGold.withValues(alpha: 0.65),
-                ),
+                border: Border.all(color: p.vipGold.withValues(alpha: 0.65)),
               ),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  const Icon(
-                    Icons.timer_outlined,
-                    size: 12.5,
-                    color: AppTheme.vipGold,
-                  ),
+                  Icon(Icons.timer_outlined, size: 12.5, color: p.vipGold),
                   const SizedBox(width: 3),
                   Text(
                     remainingLockLabel,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 10.5,
                       fontWeight: FontWeight.w800,
-                      color: AppTheme.vipGold,
+                      color: p.vipGold,
                     ),
                   ),
                 ],
               ),
             ),
           ],
-          const SizedBox(width: 5),
+          const SizedBox(width: 4),
+          Tooltip(
+            message: isDaylight ? 'Mode Malam' : 'Mode Siang',
+            child: InkWell(
+              key: const ValueKey('booking_daylight_toggle'),
+              onTap: onToggleDayNight,
+              borderRadius: BorderRadius.circular(999),
+              child: Container(
+                padding: const EdgeInsets.all(6),
+                decoration: BoxDecoration(
+                  color: p.surface,
+                  shape: BoxShape.circle,
+                  border: Border.all(color: p.border),
+                ),
+                child: Icon(
+                  isDaylight ? Icons.nightlight_round : Icons.wb_sunny,
+                  size: 14.5,
+                  color: isDaylight ? p.textPrimary : p.vipGold,
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(width: 4),
           Tooltip(
             message: 'Tiket Saya',
             child: InkWell(
@@ -1111,17 +1174,14 @@ class _MatchBroadcastHeader extends StatelessWidget {
               onTap: onOpenMyTickets,
               borderRadius: BorderRadius.circular(999),
               child: Container(
-                padding: EdgeInsets.symmetric(
-                  horizontal: myOrdersCount > 0 ? 8 : 8,
-                  vertical: 6,
-                ),
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
                 decoration: BoxDecoration(
-                  color: AppTheme.surface,
+                  color: p.surface,
                   borderRadius: BorderRadius.circular(999),
                   border: Border.all(
                     color: myOrdersCount > 0
-                        ? AppTheme.primary.withValues(alpha: 0.65)
-                        : Colors.white.withValues(alpha: 0.16),
+                        ? p.primary.withValues(alpha: 0.65)
+                        : p.border,
                   ),
                 ),
                 child: Row(
@@ -1130,9 +1190,7 @@ class _MatchBroadcastHeader extends StatelessWidget {
                     Icon(
                       Icons.confirmation_number_outlined,
                       size: 14.5,
-                      color: myOrdersCount > 0
-                          ? AppTheme.primary
-                          : Colors.white,
+                      color: myOrdersCount > 0 ? p.primary : p.textPrimary,
                     ),
                     if (myOrdersCount > 0) ...[
                       const SizedBox(width: 4),
@@ -1142,15 +1200,15 @@ class _MatchBroadcastHeader extends StatelessWidget {
                           vertical: 1,
                         ),
                         decoration: BoxDecoration(
-                          color: AppTheme.primary,
+                          color: p.primaryFill,
                           borderRadius: BorderRadius.circular(999),
                         ),
                         child: Text(
                           '$myOrdersCount',
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 9.5,
                             fontWeight: FontWeight.w900,
-                            color: Colors.black,
+                            color: p.onPrimaryFill,
                           ),
                         ),
                       ),
@@ -1174,6 +1232,7 @@ class _TeamBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = AppTheme.of(context);
     return Container(
       width: 24,
       height: 24,
@@ -1181,7 +1240,7 @@ class _TeamBadge extends StatelessWidget {
       decoration: BoxDecoration(
         color: bg,
         shape: BoxShape.circle,
-        border: Border.all(color: AppTheme.background, width: 1.8),
+        border: Border.all(color: p.background, width: 1.8),
       ),
       child: Text(
         code,
@@ -1210,6 +1269,7 @@ class _StageTabButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = AppTheme.of(context);
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(10),
@@ -1217,11 +1277,11 @@ class _StageTabButton extends StatelessWidget {
         duration: const Duration(milliseconds: 180),
         padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 10),
         decoration: BoxDecoration(
-          color: isActive ? AppTheme.surfaceElevated : Colors.transparent,
+          color: isActive ? p.surfaceElevated : Colors.transparent,
           borderRadius: BorderRadius.circular(10),
           border: Border.all(
             color: isActive
-                ? AppTheme.accent.withValues(alpha: 0.45)
+                ? p.accent.withValues(alpha: 0.45)
                 : Colors.transparent,
           ),
         ),
@@ -1233,7 +1293,7 @@ class _StageTabButton extends StatelessWidget {
               height: 18,
               alignment: Alignment.center,
               decoration: BoxDecoration(
-                color: isActive ? AppTheme.accent : Colors.white12,
+                color: isActive ? p.accentFill : p.surfaceMuted,
                 shape: BoxShape.circle,
               ),
               child: Text(
@@ -1241,7 +1301,7 @@ class _StageTabButton extends StatelessWidget {
                 style: TextStyle(
                   fontSize: 10,
                   fontWeight: FontWeight.w900,
-                  color: isActive ? Colors.black : AppTheme.textSecondary,
+                  color: isActive ? p.onAccentFill : p.textSecondary,
                 ),
               ),
             ),
@@ -1254,7 +1314,7 @@ class _StageTabButton extends StatelessWidget {
                 style: TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w700,
-                  color: isActive ? Colors.white : AppTheme.textSecondary,
+                  color: isActive ? p.textPrimary : p.textSecondary,
                 ),
               ),
             ),
@@ -1288,28 +1348,30 @@ class _LiveMiniPovCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final p = StadiumTribuneMetrics.eyePositionForSeat(
+    final p = AppTheme.of(context);
+    final p3 = StadiumTribuneMetrics.eyePositionForSeat(
       seat,
       stand.side,
       stadiumId: match.stadiumId,
     );
-    final horiz = math.sqrt(p.x * p.x + p.z * p.z);
-    final yaw = math.atan2(-p.x, -p.z);
-    final pitch = math.atan2(-p.y, math.max(0.1, horiz));
+    final horiz = math.sqrt(p3.x * p3.x + p3.z * p3.z);
+    final yaw = math.atan2(-p3.x, -p3.z);
+    final pitch = math.atan2(-p3.y, math.max(0.1, horiz));
 
     final (String statusLabel, Color statusColor) = switch (seat.status) {
-      SeatStatus.available => ('Tersedia', AppTheme.primary),
-      SeatStatus.selected => ('Dipilih', AppTheme.primary),
-      SeatStatus.reserved => ('Dikunci', const Color(0xFFF59E0B)),
-      SeatStatus.sold => ('Terjual', AppTheme.textSecondary),
+      SeatStatus.available => ('Tersedia', p.primary),
+      SeatStatus.selected => ('Dipilih', p.primary),
+      SeatStatus.reserved => ('Dikunci', p.vipGold),
+      SeatStatus.sold => ('Terjual', p.textSecondary),
     };
+    final Color standColor = p.readableCategory(stand.accentColor);
 
     return Container(
       padding: const EdgeInsets.all(10),
       decoration: BoxDecoration(
-        color: AppTheme.surfaceElevated,
+        color: p.surfaceElevated,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.10)),
+        border: Border.all(color: p.border),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1328,7 +1390,7 @@ class _LiveMiniPovCard extends StatelessWidget {
                       fit: StackFit.expand,
                       children: [
                         StadiumPovCanvas(
-                          camPos: p,
+                          camPos: p3,
                           yaw: yaw,
                           pitch: pitch,
                           fovDegrees: 72.0,
@@ -1336,7 +1398,7 @@ class _LiveMiniPovCard extends StatelessWidget {
                           currentSeat: seat,
                           standSeats: standSeats,
                           match: match,
-                          isDaylight: true,
+                          isDaylight: p.isLight,
                         ),
                         Positioned.fill(
                           child: DecoratedBox(
@@ -1392,10 +1454,10 @@ class _LiveMiniPovCard extends StatelessWidget {
                               'Kursi ${seat.displayCode}',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 13.5,
                                 fontWeight: FontWeight.w800,
-                                color: Colors.white,
+                                color: p.textPrimary,
                               ),
                             ),
                           ),
@@ -1406,7 +1468,7 @@ class _LiveMiniPovCard extends StatelessWidget {
                               vertical: 2,
                             ),
                             decoration: BoxDecoration(
-                              color: statusColor.withValues(alpha: 0.16),
+                              color: statusColor.withValues(alpha: 0.14),
                               borderRadius: BorderRadius.circular(999),
                               border: Border.all(
                                 color: statusColor.withValues(alpha: 0.45),
@@ -1428,9 +1490,9 @@ class _LiveMiniPovCard extends StatelessWidget {
                         '${stand.shortCode} • ${seat.tierLabel} • Gate ${stand.gateLabel}',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 10.5,
-                          color: AppTheme.textSecondary,
+                          color: p.textSecondary,
                         ),
                       ),
                     ] else ...[
@@ -1438,10 +1500,10 @@ class _LiveMiniPovCard extends StatelessWidget {
                         stand.name,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 13,
                           fontWeight: FontWeight.w800,
-                          color: Colors.white,
+                          color: p.textPrimary,
                         ),
                       ),
                       const SizedBox(height: 2),
@@ -1449,9 +1511,9 @@ class _LiveMiniPovCard extends StatelessWidget {
                         '${stand.sectorCode} • Gate ${stand.gateLabel}',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 10.5,
-                          color: AppTheme.textSecondary,
+                          color: p.textSecondary,
                         ),
                       ),
                     ],
@@ -1463,9 +1525,7 @@ class _LiveMiniPovCard extends StatelessWidget {
                       style: TextStyle(
                         fontSize: 12.5,
                         fontWeight: FontWeight.w800,
-                        color: showSeatFocus
-                            ? AppTheme.accent
-                            : stand.accentColor,
+                        color: showSeatFocus ? p.accent : standColor,
                       ),
                     ),
                   ],
@@ -1483,10 +1543,7 @@ class _LiveMiniPovCard extends StatelessWidget {
                       : 'Lihat sudut pandang dari tribun ini',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontSize: 10,
-                    color: AppTheme.textSecondary,
-                  ),
+                  style: TextStyle(fontSize: 10, color: p.textSecondary),
                 ),
               ),
               if (onComparePov != null) ...[
@@ -1501,27 +1558,27 @@ class _LiveMiniPovCard extends StatelessWidget {
                       vertical: 5,
                     ),
                     decoration: BoxDecoration(
-                      color: AppTheme.background,
+                      color: p.surface,
                       borderRadius: BorderRadius.circular(999),
                       border: Border.all(
-                        color: AppTheme.accent.withValues(alpha: 0.45),
+                        color: p.accent.withValues(alpha: 0.45),
                       ),
                     ),
-                    child: const Row(
+                    child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         Icon(
                           Icons.compare_arrows_rounded,
                           size: 12.5,
-                          color: AppTheme.accent,
+                          color: p.accent,
                         ),
-                        SizedBox(width: 4),
+                        const SizedBox(width: 4),
                         Text(
                           'Bandingkan',
                           style: TextStyle(
                             fontSize: 10,
                             fontWeight: FontWeight.w800,
-                            color: Colors.white,
+                            color: p.textPrimary,
                           ),
                         ),
                       ],
@@ -1532,8 +1589,8 @@ class _LiveMiniPovCard extends StatelessWidget {
               const SizedBox(width: 6),
               FilledButton.icon(
                 style: FilledButton.styleFrom(
-                  backgroundColor: Colors.white.withValues(alpha: 0.94),
-                  foregroundColor: const Color(0xFF0F172A),
+                  backgroundColor: p.contrastButtonBg,
+                  foregroundColor: p.contrastButtonFg,
                   padding: const EdgeInsets.symmetric(
                     horizontal: 10,
                     vertical: 5,
@@ -1580,16 +1637,15 @@ class _CheckoutDockBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = AppTheme.of(context);
     return Container(
       padding: const EdgeInsets.fromLTRB(16, 10, 16, 14),
       decoration: BoxDecoration(
-        color: AppTheme.surface,
-        border: Border(
-          top: BorderSide(color: Colors.white.withValues(alpha: 0.12)),
-        ),
+        color: p.surface,
+        border: Border(top: BorderSide(color: p.border)),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: 0.45),
+            color: Colors.black.withValues(alpha: p.isDark ? 0.45 : 0.10),
             blurRadius: 16,
             offset: const Offset(0, -4),
           ),
@@ -1611,6 +1667,7 @@ class _CheckoutDockBar extends StatelessWidget {
                 itemBuilder: (context, idx) {
                   final seat = selectedSeats[idx];
                   final st = standLookup(seat.standId);
+                  final catColor = p.readableCategory(st.accentColor);
                   return InkWell(
                     onTap: () => onRemoveSeat(seat),
                     borderRadius: BorderRadius.circular(999),
@@ -1620,10 +1677,12 @@ class _CheckoutDockBar extends StatelessWidget {
                         vertical: 4,
                       ),
                       decoration: BoxDecoration(
-                        color: st.accentColor.withValues(alpha: 0.16),
+                        color: catColor.withValues(
+                          alpha: p.isDark ? 0.16 : 0.12,
+                        ),
                         borderRadius: BorderRadius.circular(999),
                         border: Border.all(
-                          color: st.accentColor.withValues(alpha: 0.55),
+                          color: catColor.withValues(alpha: 0.55),
                         ),
                       ),
                       child: Row(
@@ -1631,18 +1690,14 @@ class _CheckoutDockBar extends StatelessWidget {
                         children: [
                           Text(
                             '${st.shortCode} ${seat.displayCode}',
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 10.5,
                               fontWeight: FontWeight.w700,
-                              color: Colors.white,
+                              color: p.textPrimary,
                             ),
                           ),
                           const SizedBox(width: 4),
-                          const Icon(
-                            Icons.close,
-                            size: 12,
-                            color: Colors.white70,
-                          ),
+                          Icon(Icons.close, size: 12, color: p.textSecondary),
                         ],
                       ),
                     ),
@@ -1662,19 +1717,19 @@ class _CheckoutDockBar extends StatelessWidget {
                         '${selectedSeats.length} Kursi Terkunci • $lockTimerFormatted',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 11.5,
-                          color: AppTheme.textSecondary,
+                          color: p.textSecondary,
                           fontWeight: FontWeight.w600,
                         ),
                       ),
                       const SizedBox(height: 1),
                       Text(
                         totalPriceFormatted,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 17.5,
                           fontWeight: FontWeight.w900,
-                          color: AppTheme.textPrimary,
+                          color: p.textPrimary,
                         ),
                       ),
                     ],
@@ -1683,8 +1738,8 @@ class _CheckoutDockBar extends StatelessWidget {
                 const SizedBox(width: 12),
                 FilledButton(
                   style: FilledButton.styleFrom(
-                    backgroundColor: AppTheme.primary,
-                    foregroundColor: Colors.black,
+                    backgroundColor: p.primaryFill,
+                    foregroundColor: p.onPrimaryFill,
                     padding: const EdgeInsets.symmetric(
                       horizontal: 22,
                       vertical: 14,
@@ -1854,6 +1909,7 @@ class _CheckoutPaymentModalSheetState
 
   @override
   Widget build(BuildContext context) {
+    final p = AppTheme.of(context);
     final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
 
     return Padding(
@@ -1864,9 +1920,9 @@ class _CheckoutPaymentModalSheetState
           maxHeight: MediaQuery.sizeOf(context).height * 0.90,
         ),
         decoration: BoxDecoration(
-          color: AppTheme.surface,
+          color: p.surface,
           borderRadius: BorderRadius.circular(26),
-          border: Border.all(color: Colors.white.withValues(alpha: 0.14)),
+          border: Border.all(color: p.border),
         ),
         child: AnimatedBuilder(
           animation: widget.controller,
@@ -1898,7 +1954,7 @@ class _CheckoutPaymentModalSheetState
                         width: 40,
                         height: 4,
                         decoration: BoxDecoration(
-                          color: Colors.white24,
+                          color: p.dragHandle,
                           borderRadius: BorderRadius.circular(2),
                         ),
                       ),
@@ -1906,7 +1962,7 @@ class _CheckoutPaymentModalSheetState
                     const SizedBox(height: 12),
                     Row(
                       children: [
-                        const Expanded(
+                        Expanded(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
@@ -1915,15 +1971,15 @@ class _CheckoutPaymentModalSheetState
                                 style: TextStyle(
                                   fontSize: 16.5,
                                   fontWeight: FontWeight.w800,
-                                  color: AppTheme.textPrimary,
+                                  color: p.textPrimary,
                                 ),
                               ),
-                              SizedBox(height: 2),
+                              const SizedBox(height: 2),
                               Text(
                                 'Lengkapi identitas untuk penerbitan E-Ticket QR.',
                                 style: TextStyle(
                                   fontSize: 11.5,
-                                  color: AppTheme.textSecondary,
+                                  color: p.textSecondary,
                                 ),
                               ),
                             ],
@@ -1936,18 +1992,12 @@ class _CheckoutPaymentModalSheetState
                               vertical: 5,
                             ),
                             decoration: BoxDecoration(
-                              color:
-                                  (lockUrgent
-                                          ? AppTheme.danger
-                                          : AppTheme.vipGold)
-                                      .withValues(alpha: 0.16),
+                              color: (lockUrgent ? p.danger : p.vipGold)
+                                  .withValues(alpha: 0.14),
                               borderRadius: BorderRadius.circular(999),
                               border: Border.all(
-                                color:
-                                    (lockUrgent
-                                            ? AppTheme.danger
-                                            : AppTheme.vipGold)
-                                        .withValues(alpha: 0.65),
+                                color: (lockUrgent ? p.danger : p.vipGold)
+                                    .withValues(alpha: 0.65),
                               ),
                             ),
                             child: Row(
@@ -1956,9 +2006,7 @@ class _CheckoutPaymentModalSheetState
                                 Icon(
                                   Icons.timer_outlined,
                                   size: 13,
-                                  color: lockUrgent
-                                      ? AppTheme.danger
-                                      : AppTheme.vipGold,
+                                  color: lockUrgent ? p.danger : p.vipGold,
                                 ),
                                 const SizedBox(width: 4),
                                 Text(
@@ -1966,9 +2014,7 @@ class _CheckoutPaymentModalSheetState
                                   style: TextStyle(
                                     fontSize: 11.5,
                                     fontWeight: FontWeight.w800,
-                                    color: lockUrgent
-                                        ? AppTheme.danger
-                                        : AppTheme.vipGold,
+                                    color: lockUrgent ? p.danger : p.vipGold,
                                   ),
                                 ),
                               ],
@@ -1980,11 +2026,9 @@ class _CheckoutPaymentModalSheetState
                     Container(
                       padding: const EdgeInsets.all(12),
                       decoration: BoxDecoration(
-                        color: AppTheme.background,
+                        color: p.surfaceElevated,
                         borderRadius: BorderRadius.circular(14),
-                        border: Border.all(
-                          color: Colors.white.withValues(alpha: 0.10),
-                        ),
+                        border: Border.all(color: p.border),
                       ),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1993,18 +2037,18 @@ class _CheckoutPaymentModalSheetState
                             '${match.homeTeam} vs ${match.awayTeam}',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 13,
                               fontWeight: FontWeight.w800,
-                              color: Colors.white,
+                              color: p.textPrimary,
                             ),
                           ),
                           const SizedBox(height: 2),
                           Text(
                             '${match.stadiumName} • ${match.kickoffLabel}',
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 11,
-                              color: AppTheme.textSecondary,
+                              color: p.textSecondary,
                             ),
                           ),
                           const SizedBox(height: 8),
@@ -2013,66 +2057,70 @@ class _CheckoutPaymentModalSheetState
                             runSpacing: 6,
                             children: seats.map((s) {
                               final st = widget.controller.standById(s.standId);
+                              final catCol = p.readableCategory(st.accentColor);
                               return Container(
                                 padding: const EdgeInsets.symmetric(
                                   horizontal: 8,
                                   vertical: 4,
                                 ),
                                 decoration: BoxDecoration(
-                                  color: AppTheme.surface,
+                                  color: p.surface,
                                   borderRadius: BorderRadius.circular(999),
                                   border: Border.all(
-                                    color: st.accentColor.withValues(
-                                      alpha: 0.55,
-                                    ),
+                                    color: catCol.withValues(alpha: 0.55),
                                   ),
                                 ),
                                 child: Text(
                                   '${st.shortCode} • ${s.displayCode}',
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     fontSize: 10.5,
                                     fontWeight: FontWeight.w700,
-                                    color: Colors.white,
+                                    color: p.textPrimary,
                                   ),
                                 ),
                               );
                             }).toList(),
                           ),
                           const SizedBox(height: 8),
-                          const Divider(height: 1, color: Colors.white12),
+                          Divider(height: 1, color: p.divider),
                           const SizedBox(height: 8),
                           _priceLine(
+                            p,
                             'Subtotal (${seats.length} Tiket)',
                             widget.formatIdr(subtotal),
                           ),
                           const SizedBox(height: 4),
                           _priceLine(
+                            p,
                             'Biaya Layanan (5%)',
                             widget.formatIdr(serviceFee),
                           ),
                           if (addOnsTotal > 0) ...[
                             const SizedBox(height: 4),
                             _priceLine(
+                              p,
                               'Add-On Matchday (${addOns.fold<int>(0, (s, item) => s + item.quantity)}x)',
                               widget.formatIdr(addOnsTotal),
-                              valueColor: AppTheme.accent,
+                              valueColor: p.accent,
                             ),
                           ],
                           if (discount > 0) ...[
                             const SizedBox(height: 4),
                             _priceLine(
+                              p,
                               'Diskon (${activePromo ?? 'PROMO'})',
                               '-${widget.formatIdr(discount)}',
-                              valueColor: AppTheme.primary,
+                              valueColor: p.primary,
                             ),
                           ],
                           const SizedBox(height: 6),
-                          const Divider(height: 1, color: Colors.white12),
+                          Divider(height: 1, color: p.divider),
                           const SizedBox(height: 6),
                           _priceLine(
+                            p,
                             'Total Pembayaran',
                             totalFormatted,
-                            valueColor: AppTheme.primary,
+                            valueColor: p.primary,
                             isTotal: true,
                           ),
                         ],
@@ -2081,7 +2129,7 @@ class _CheckoutPaymentModalSheetState
                     const SizedBox(height: 14),
                     Row(
                       children: [
-                        const Expanded(
+                        Expanded(
                           child: Text(
                             'Identitas Pemesan',
                             maxLines: 1,
@@ -2089,7 +2137,7 @@ class _CheckoutPaymentModalSheetState
                             style: TextStyle(
                               fontSize: 13,
                               fontWeight: FontWeight.w800,
-                              color: Colors.white,
+                              color: p.textPrimary,
                             ),
                           ),
                         ),
@@ -2105,12 +2153,12 @@ class _CheckoutPaymentModalSheetState
                             tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                           ),
                           onPressed: _fillDemoBuyer,
-                          child: const Text(
+                          child: Text(
                             'Isi Contoh',
                             style: TextStyle(
                               fontSize: 11.5,
                               fontWeight: FontWeight.w700,
-                              color: AppTheme.accent,
+                              color: p.accent,
                             ),
                           ),
                         ),
@@ -2121,8 +2169,9 @@ class _CheckoutPaymentModalSheetState
                       key: const ValueKey('buyer_name_field'),
                       controller: _nameCtrl,
                       textInputAction: TextInputAction.next,
-                      style: const TextStyle(color: Colors.white, fontSize: 13),
+                      style: TextStyle(color: p.textPrimary, fontSize: 13),
                       decoration: _fieldDecoration(
+                        p,
                         label: 'Nama Lengkap',
                         hint: 'cth. Budi Santoso',
                         icon: Icons.person_outline_rounded,
@@ -2139,8 +2188,9 @@ class _CheckoutPaymentModalSheetState
                       key: const ValueKey('buyer_nik_field'),
                       controller: _nikCtrl,
                       textInputAction: TextInputAction.next,
-                      style: const TextStyle(color: Colors.white, fontSize: 13),
+                      style: TextStyle(color: p.textPrimary, fontSize: 13),
                       decoration: _fieldDecoration(
+                        p,
                         label: 'NIK / Garuda ID',
                         hint: 'cth. 3174011505950004',
                         icon: Icons.badge_outlined,
@@ -2157,8 +2207,9 @@ class _CheckoutPaymentModalSheetState
                       key: const ValueKey('buyer_contact_field'),
                       controller: _contactCtrl,
                       textInputAction: TextInputAction.done,
-                      style: const TextStyle(color: Colors.white, fontSize: 13),
+                      style: TextStyle(color: p.textPrimary, fontSize: 13),
                       decoration: _fieldDecoration(
+                        p,
                         label: 'No. WhatsApp / Email',
                         hint: 'cth. 081234567890 atau email@domain.com',
                         icon: Icons.mark_email_read_outlined,
@@ -2171,12 +2222,12 @@ class _CheckoutPaymentModalSheetState
                       },
                     ),
                     const SizedBox(height: 14),
-                    const Text(
+                    Text(
                       'Kode Promo / Voucher',
                       style: TextStyle(
                         fontSize: 13,
                         fontWeight: FontWeight.w800,
-                        color: Colors.white,
+                        color: p.textPrimary,
                       ),
                     ),
                     const SizedBox(height: 8),
@@ -2187,12 +2238,13 @@ class _CheckoutPaymentModalSheetState
                             key: const ValueKey('promo_code_field'),
                             controller: _promoCtrl,
                             textCapitalization: TextCapitalization.characters,
-                            style: const TextStyle(
-                              color: Colors.white,
+                            style: TextStyle(
+                              color: p.textPrimary,
                               fontSize: 12.5,
                               fontWeight: FontWeight.w700,
                             ),
                             decoration: _fieldDecoration(
+                              p,
                               label: 'Kode Voucher',
                               hint: 'GARUDA15, GBK50, EARLYBIRD',
                               icon: Icons.confirmation_number_outlined,
@@ -2204,11 +2256,11 @@ class _CheckoutPaymentModalSheetState
                           key: const ValueKey('apply_promo_button'),
                           style: FilledButton.styleFrom(
                             backgroundColor: activePromo != null
-                                ? AppTheme.surfaceElevated
-                                : AppTheme.accent,
+                                ? p.surfaceMuted
+                                : p.accentFill,
                             foregroundColor: activePromo != null
-                                ? Colors.white
-                                : Colors.black,
+                                ? p.textPrimary
+                                : p.onAccentFill,
                             padding: const EdgeInsets.symmetric(
                               horizontal: 14,
                               vertical: 12,
@@ -2245,9 +2297,7 @@ class _CheckoutPaymentModalSheetState
                         style: TextStyle(
                           fontSize: 11,
                           fontWeight: FontWeight.w700,
-                          color: _promoError
-                              ? AppTheme.danger
-                              : AppTheme.primary,
+                          color: _promoError ? p.danger : p.primary,
                         ),
                       ),
                     ],
@@ -2268,13 +2318,11 @@ class _CheckoutPaymentModalSheetState
                             ),
                             decoration: BoxDecoration(
                               color: isActive
-                                  ? AppTheme.primary.withValues(alpha: 0.16)
-                                  : AppTheme.background,
+                                  ? p.primary.withValues(alpha: 0.14)
+                                  : p.surfaceElevated,
                               borderRadius: BorderRadius.circular(999),
                               border: Border.all(
-                                color: isActive
-                                    ? AppTheme.primary
-                                    : Colors.white.withValues(alpha: 0.14),
+                                color: isActive ? p.primary : p.border,
                               ),
                             ),
                             child: Text(
@@ -2282,9 +2330,7 @@ class _CheckoutPaymentModalSheetState
                               style: TextStyle(
                                 fontSize: 10.5,
                                 fontWeight: FontWeight.w800,
-                                color: isActive
-                                    ? AppTheme.primary
-                                    : AppTheme.accent,
+                                color: isActive ? p.primary : p.accent,
                               ),
                             ),
                           ),
@@ -2292,7 +2338,7 @@ class _CheckoutPaymentModalSheetState
                       }).toList(),
                     ),
                     const SizedBox(height: 14),
-                    const Row(
+                    Row(
                       children: [
                         Expanded(
                           child: Text(
@@ -2302,17 +2348,17 @@ class _CheckoutPaymentModalSheetState
                             style: TextStyle(
                               fontSize: 13,
                               fontWeight: FontWeight.w800,
-                              color: Colors.white,
+                              color: p.textPrimary,
                             ),
                           ),
                         ),
-                        SizedBox(width: 8),
+                        const SizedBox(width: 8),
                         Text(
                           'Ambil di Gate',
                           style: TextStyle(
                             fontSize: 10.5,
                             fontWeight: FontWeight.w700,
-                            color: AppTheme.accent,
+                            color: p.accent,
                           ),
                         ),
                       ],
@@ -2330,13 +2376,13 @@ class _CheckoutPaymentModalSheetState
                           ),
                           decoration: BoxDecoration(
                             color: hasQty
-                                ? AppTheme.accent.withValues(alpha: 0.10)
-                                : AppTheme.background,
+                                ? p.accent.withValues(alpha: 0.10)
+                                : p.surfaceElevated,
                             borderRadius: BorderRadius.circular(13),
                             border: Border.all(
                               color: hasQty
-                                  ? AppTheme.accent.withValues(alpha: 0.65)
-                                  : Colors.white.withValues(alpha: 0.10),
+                                  ? p.accent.withValues(alpha: 0.65)
+                                  : p.border,
                             ),
                           ),
                           child: Row(
@@ -2349,10 +2395,10 @@ class _CheckoutPaymentModalSheetState
                                       item.name,
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(
+                                      style: TextStyle(
                                         fontSize: 12,
                                         fontWeight: FontWeight.w800,
-                                        color: Colors.white,
+                                        color: p.textPrimary,
                                       ),
                                     ),
                                     const SizedBox(height: 1),
@@ -2360,9 +2406,9 @@ class _CheckoutPaymentModalSheetState
                                       '${widget.formatIdr(item.priceIdr)} • ${item.description}',
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(
+                                      style: TextStyle(
                                         fontSize: 10.5,
-                                        color: AppTheme.textSecondary,
+                                        color: p.textSecondary,
                                       ),
                                     ),
                                   ],
@@ -2383,20 +2429,16 @@ class _CheckoutPaymentModalSheetState
                                       width: 26,
                                       height: 26,
                                       decoration: BoxDecoration(
-                                        color: AppTheme.surface,
+                                        color: p.surface,
                                         borderRadius: BorderRadius.circular(8),
-                                        border: Border.all(
-                                          color: Colors.white.withValues(
-                                            alpha: 0.14,
-                                          ),
-                                        ),
+                                        border: Border.all(color: p.border),
                                       ),
                                       child: Icon(
                                         Icons.remove,
                                         size: 14,
                                         color: qty > 0
-                                            ? Colors.white
-                                            : Colors.white24,
+                                            ? p.textPrimary
+                                            : p.textMuted,
                                       ),
                                     ),
                                   ),
@@ -2409,8 +2451,8 @@ class _CheckoutPaymentModalSheetState
                                         fontSize: 12,
                                         fontWeight: FontWeight.w800,
                                         color: hasQty
-                                            ? AppTheme.accent
-                                            : Colors.white70,
+                                            ? p.accent
+                                            : p.textSecondary,
                                       ),
                                     ),
                                   ),
@@ -2423,20 +2465,20 @@ class _CheckoutPaymentModalSheetState
                                       width: 26,
                                       height: 26,
                                       decoration: BoxDecoration(
-                                        color: AppTheme.primary.withValues(
-                                          alpha: 0.18,
+                                        color: p.primary.withValues(
+                                          alpha: 0.16,
                                         ),
                                         borderRadius: BorderRadius.circular(8),
                                         border: Border.all(
-                                          color: AppTheme.primary.withValues(
+                                          color: p.primary.withValues(
                                             alpha: 0.55,
                                           ),
                                         ),
                                       ),
-                                      child: const Icon(
+                                      child: Icon(
                                         Icons.add,
                                         size: 14,
-                                        color: AppTheme.primary,
+                                        color: p.primary,
                                       ),
                                     ),
                                   ),
@@ -2448,12 +2490,12 @@ class _CheckoutPaymentModalSheetState
                       );
                     }),
                     const SizedBox(height: 10),
-                    const Text(
+                    Text(
                       'Metode Pembayaran (Simulasi)',
                       style: TextStyle(
                         fontSize: 13,
                         fontWeight: FontWeight.w800,
-                        color: Colors.white,
+                        color: p.textPrimary,
                       ),
                     ),
                     const SizedBox(height: 8),
@@ -2472,13 +2514,11 @@ class _CheckoutPaymentModalSheetState
                             ),
                             decoration: BoxDecoration(
                               color: selected
-                                  ? AppTheme.primary.withValues(alpha: 0.12)
-                                  : AppTheme.background,
+                                  ? p.primary.withValues(alpha: 0.12)
+                                  : p.surfaceElevated,
                               borderRadius: BorderRadius.circular(14),
                               border: Border.all(
-                                color: selected
-                                    ? AppTheme.primary
-                                    : Colors.white.withValues(alpha: 0.12),
+                                color: selected ? p.primary : p.border,
                                 width: selected ? 1.5 : 1,
                               ),
                             ),
@@ -2487,9 +2527,7 @@ class _CheckoutPaymentModalSheetState
                                 Icon(
                                   _methodIcon(method),
                                   size: 20,
-                                  color: selected
-                                      ? AppTheme.primary
-                                      : AppTheme.textSecondary,
+                                  color: selected ? p.primary : p.textSecondary,
                                 ),
                                 const SizedBox(width: 10),
                                 Expanded(
@@ -2499,10 +2537,10 @@ class _CheckoutPaymentModalSheetState
                                     children: [
                                       Text(
                                         method.label,
-                                        style: const TextStyle(
+                                        style: TextStyle(
                                           fontSize: 12.5,
                                           fontWeight: FontWeight.w800,
-                                          color: Colors.white,
+                                          color: p.textPrimary,
                                         ),
                                       ),
                                       Text(
@@ -2514,8 +2552,8 @@ class _CheckoutPaymentModalSheetState
                                         style: TextStyle(
                                           fontSize: 10.5,
                                           color: selected
-                                              ? AppTheme.primary
-                                              : AppTheme.textSecondary,
+                                              ? p.primary
+                                              : p.textSecondary,
                                         ),
                                       ),
                                     ],
@@ -2526,9 +2564,7 @@ class _CheckoutPaymentModalSheetState
                                       ? Icons.radio_button_checked
                                       : Icons.radio_button_off,
                                   size: 18,
-                                  color: selected
-                                      ? AppTheme.primary
-                                      : AppTheme.textSecondary,
+                                  color: selected ? p.primary : p.textSecondary,
                                 ),
                               ],
                             ),
@@ -2542,8 +2578,8 @@ class _CheckoutPaymentModalSheetState
                       child: FilledButton(
                         key: const ValueKey('confirm_payment_button'),
                         style: FilledButton.styleFrom(
-                          backgroundColor: AppTheme.primary,
-                          foregroundColor: Colors.black,
+                          backgroundColor: p.primaryFill,
+                          foregroundColor: p.onPrimaryFill,
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(14),
                           ),
@@ -2552,12 +2588,12 @@ class _CheckoutPaymentModalSheetState
                             ? null
                             : _submit,
                         child: _submitting
-                            ? const SizedBox(
+                            ? SizedBox(
                                 width: 18,
                                 height: 18,
                                 child: CircularProgressIndicator(
                                   strokeWidth: 2.2,
-                                  color: Colors.black,
+                                  color: p.onPrimaryFill,
                                 ),
                               )
                             : const Text(
@@ -2580,6 +2616,7 @@ class _CheckoutPaymentModalSheetState
   }
 
   Widget _priceLine(
+    AppPalette p,
     String label,
     String value, {
     Color? valueColor,
@@ -2595,7 +2632,7 @@ class _CheckoutPaymentModalSheetState
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
               fontSize: isTotal ? 12.5 : 11.5,
-              color: isTotal ? Colors.white : AppTheme.textSecondary,
+              color: isTotal ? p.textPrimary : p.textSecondary,
               fontWeight: isTotal ? FontWeight.w800 : FontWeight.w600,
             ),
           ),
@@ -2606,14 +2643,15 @@ class _CheckoutPaymentModalSheetState
           style: TextStyle(
             fontSize: isTotal ? 15 : 12,
             fontWeight: isTotal ? FontWeight.w900 : FontWeight.w700,
-            color: valueColor ?? Colors.white,
+            color: valueColor ?? p.textPrimary,
           ),
         ),
       ],
     );
   }
 
-  InputDecoration _fieldDecoration({
+  InputDecoration _fieldDecoration(
+    AppPalette p, {
     required String label,
     required String hint,
     required IconData icon,
@@ -2621,27 +2659,24 @@ class _CheckoutPaymentModalSheetState
     return InputDecoration(
       labelText: label,
       hintText: hint,
-      labelStyle: const TextStyle(color: AppTheme.textSecondary, fontSize: 12),
-      hintStyle: TextStyle(
-        color: AppTheme.textSecondary.withValues(alpha: 0.55),
-        fontSize: 12,
-      ),
-      prefixIcon: Icon(icon, size: 18, color: AppTheme.textSecondary),
+      labelStyle: TextStyle(color: p.textSecondary, fontSize: 12),
+      hintStyle: TextStyle(color: p.textMuted, fontSize: 12),
+      prefixIcon: Icon(icon, size: 18, color: p.textSecondary),
       filled: true,
-      fillColor: AppTheme.background,
+      fillColor: p.surfaceElevated,
       isDense: true,
       contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(12),
-        borderSide: BorderSide(color: Colors.white.withValues(alpha: 0.14)),
+        borderSide: BorderSide(color: p.border),
       ),
       enabledBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(12),
-        borderSide: BorderSide(color: Colors.white.withValues(alpha: 0.14)),
+        borderSide: BorderSide(color: p.border),
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(12),
-        borderSide: const BorderSide(color: AppTheme.primary),
+        borderSide: BorderSide(color: p.primary),
       ),
     );
   }
@@ -2654,19 +2689,18 @@ class _TicketStatusChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = AppTheme.of(context);
     final (String label, Color color) = switch (order.paymentStatus) {
-      OrderPaymentStatus.pendingPayment => ('MENUNGGU BAYAR', AppTheme.vipGold),
-      OrderPaymentStatus.expired => ('KADALUWARSA', AppTheme.danger),
-      OrderPaymentStatus.refunded => ('REFUND', AppTheme.textSecondary),
+      OrderPaymentStatus.pendingPayment => ('MENUNGGU BAYAR', p.vipGold),
+      OrderPaymentStatus.expired => ('KADALUWARSA', p.danger),
+      OrderPaymentStatus.refunded => ('REFUND', p.textSecondary),
       OrderPaymentStatus.paid =>
-        order.isCheckedIn
-            ? ('CHECKED-IN', AppTheme.vipGold)
-            : ('LUNAS', AppTheme.primary),
+        order.isCheckedIn ? ('CHECKED-IN', p.vipGold) : ('LUNAS', p.primary),
     };
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
       decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.18),
+        color: color.withValues(alpha: 0.15),
         borderRadius: BorderRadius.circular(999),
       ),
       child: Text(
@@ -2702,15 +2736,16 @@ class _MyTicketsModalSheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = AppTheme.of(context);
     return Container(
       margin: const EdgeInsets.fromLTRB(12, 24, 12, 16),
       constraints: BoxConstraints(
         maxHeight: MediaQuery.sizeOf(context).height * 0.80,
       ),
       decoration: BoxDecoration(
-        color: AppTheme.surface,
+        color: p.surface,
         borderRadius: BorderRadius.circular(26),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.14)),
+        border: Border.all(color: p.border),
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -2723,20 +2758,20 @@ class _MyTicketsModalSheet extends StatelessWidget {
                   width: 40,
                   height: 4,
                   decoration: BoxDecoration(
-                    color: Colors.white24,
+                    color: p.dragHandle,
                     borderRadius: BorderRadius.circular(2),
                   ),
                 ),
                 const SizedBox(height: 12),
                 Row(
                   children: [
-                    const Icon(
+                    Icon(
                       Icons.confirmation_number_rounded,
-                      color: AppTheme.primary,
+                      color: p.primary,
                       size: 19,
                     ),
                     const SizedBox(width: 7),
-                    const Expanded(
+                    Expanded(
                       child: Text(
                         'Tiket Saya',
                         maxLines: 1,
@@ -2744,7 +2779,7 @@ class _MyTicketsModalSheet extends StatelessWidget {
                         style: TextStyle(
                           fontSize: 16,
                           fontWeight: FontWeight.w800,
-                          color: Colors.white,
+                          color: p.textPrimary,
                         ),
                       ),
                     ),
@@ -2759,27 +2794,27 @@ class _MyTicketsModalSheet extends StatelessWidget {
                             vertical: 4,
                           ),
                           decoration: BoxDecoration(
-                            color: AppTheme.accent.withValues(alpha: 0.16),
+                            color: p.accent.withValues(alpha: 0.14),
                             borderRadius: BorderRadius.circular(999),
                             border: Border.all(
-                              color: AppTheme.accent.withValues(alpha: 0.5),
+                              color: p.accent.withValues(alpha: 0.5),
                             ),
                           ),
-                          child: const Row(
+                          child: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
                               Icon(
                                 Icons.qr_code_scanner_rounded,
                                 size: 12.5,
-                                color: AppTheme.accent,
+                                color: p.accent,
                               ),
-                              SizedBox(width: 4),
+                              const SizedBox(width: 4),
                               Text(
                                 'Scan',
                                 style: TextStyle(
                                   fontSize: 10,
                                   fontWeight: FontWeight.w800,
-                                  color: AppTheme.accent,
+                                  color: p.accent,
                                 ),
                               ),
                             ],
@@ -2794,15 +2829,15 @@ class _MyTicketsModalSheet extends StatelessWidget {
                         vertical: 4,
                       ),
                       decoration: BoxDecoration(
-                        color: AppTheme.primary.withValues(alpha: 0.16),
+                        color: p.primary.withValues(alpha: 0.14),
                         borderRadius: BorderRadius.circular(999),
                       ),
                       child: Text(
                         '${orders.length} E-Ticket',
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 10,
                           fontWeight: FontWeight.w800,
-                          color: AppTheme.primary,
+                          color: p.primary,
                         ),
                       ),
                     ),
@@ -2813,9 +2848,9 @@ class _MyTicketsModalSheet extends StatelessWidget {
                         padding: EdgeInsets.zero,
                       ),
                       onPressed: onClose,
-                      icon: const Icon(
+                      icon: Icon(
                         Icons.close_rounded,
-                        color: AppTheme.textSecondary,
+                        color: p.textSecondary,
                         size: 20,
                       ),
                     ),
@@ -2824,35 +2859,32 @@ class _MyTicketsModalSheet extends StatelessWidget {
               ],
             ),
           ),
-          const Divider(height: 1, color: Colors.white12),
+          Divider(height: 1, color: p.divider),
           if (orders.isEmpty)
-            const Padding(
-              padding: EdgeInsets.fromLTRB(24, 34, 24, 38),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(24, 34, 24, 38),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Icon(
                     Icons.qr_code_2_rounded,
                     size: 46,
-                    color: AppTheme.textSecondary,
+                    color: p.textSecondary,
                   ),
-                  SizedBox(height: 10),
+                  const SizedBox(height: 10),
                   Text(
                     'Belum Ada E-Ticket Aktif',
                     style: TextStyle(
                       fontSize: 14.5,
                       fontWeight: FontWeight.w800,
-                      color: Colors.white,
+                      color: p.textPrimary,
                     ),
                   ),
-                  SizedBox(height: 4),
+                  const SizedBox(height: 4),
                   Text(
                     'Pilih pertandingan, kunci kursi 3D, dan selesaikan pembayaran untuk melihat E-Ticket Anda di sini.',
                     textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: AppTheme.textSecondary,
-                    ),
+                    style: TextStyle(fontSize: 12, color: p.textSecondary),
                   ),
                 ],
               ),
@@ -2874,12 +2906,12 @@ class _MyTicketsModalSheet extends StatelessWidget {
                     child: Container(
                       padding: const EdgeInsets.all(13),
                       decoration: BoxDecoration(
-                        color: AppTheme.background,
+                        color: p.surfaceElevated,
                         borderRadius: BorderRadius.circular(18),
                         border: Border.all(
                           color: order.isCheckedIn
-                              ? AppTheme.vipGold.withValues(alpha: 0.45)
-                              : AppTheme.primary.withValues(alpha: 0.35),
+                              ? p.vipGold.withValues(alpha: 0.45)
+                              : p.primary.withValues(alpha: 0.35),
                         ),
                       ),
                       child: Column(
@@ -2892,10 +2924,10 @@ class _MyTicketsModalSheet extends StatelessWidget {
                                   '${order.bookingCode} • ${order.paymentMethod.label}',
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     fontSize: 11,
                                     fontWeight: FontWeight.w800,
-                                    color: AppTheme.accent,
+                                    color: p.accent,
                                   ),
                                 ),
                               ),
@@ -2906,10 +2938,10 @@ class _MyTicketsModalSheet extends StatelessWidget {
                           const SizedBox(height: 5),
                           Text(
                             '${order.match.homeTeam} vs ${order.match.awayTeam}',
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 14.5,
                               fontWeight: FontWeight.w800,
-                              color: Colors.white,
+                              color: p.textPrimary,
                             ),
                           ),
                           const SizedBox(height: 2),
@@ -2917,9 +2949,9 @@ class _MyTicketsModalSheet extends StatelessWidget {
                             '${order.match.kickoffLabel} • An. ${order.customerName}',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 11.5,
-                              color: AppTheme.textSecondary,
+                              color: p.textSecondary,
                             ),
                           ),
                           const SizedBox(height: 8),
@@ -2928,26 +2960,25 @@ class _MyTicketsModalSheet extends StatelessWidget {
                             runSpacing: 6,
                             children: order.seats.map((s) {
                               final st = standLookup(s.standId);
+                              final catCol = p.readableCategory(st.accentColor);
                               return Container(
                                 padding: const EdgeInsets.symmetric(
                                   horizontal: 8,
                                   vertical: 3,
                                 ),
                                 decoration: BoxDecoration(
-                                  color: AppTheme.surface,
+                                  color: p.surface,
                                   borderRadius: BorderRadius.circular(999),
                                   border: Border.all(
-                                    color: st.accentColor.withValues(
-                                      alpha: 0.45,
-                                    ),
+                                    color: catCol.withValues(alpha: 0.50),
                                   ),
                                 ),
                                 child: Text(
                                   '${st.shortCode} • ${s.displayCode}',
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     fontSize: 10.5,
                                     fontWeight: FontWeight.w700,
-                                    color: Colors.white,
+                                    color: p.textPrimary,
                                   ),
                                 ),
                               );
@@ -2955,16 +2986,16 @@ class _MyTicketsModalSheet extends StatelessWidget {
                           ),
                           const SizedBox(height: 8),
                           if (order.hasAccessibleSeat) ...[
-                            const Padding(
-                              padding: EdgeInsets.only(bottom: 4),
+                            Padding(
+                              padding: const EdgeInsets.only(bottom: 4),
                               child: Row(
                                 children: [
                                   Icon(
                                     Icons.accessible_rounded,
                                     size: 13,
-                                    color: Color(0xFF67E8F9),
+                                    color: p.accessibleFg,
                                   ),
-                                  SizedBox(width: 4),
+                                  const SizedBox(width: 4),
                                   Expanded(
                                     child: Text(
                                       'Prioritas Difabel • Jalur Landai Baris A',
@@ -2973,7 +3004,7 @@ class _MyTicketsModalSheet extends StatelessWidget {
                                       style: TextStyle(
                                         fontSize: 10.5,
                                         fontWeight: FontWeight.w700,
-                                        color: Color(0xFFA5F3FC),
+                                        color: p.accessibleFg,
                                       ),
                                     ),
                                   ),
@@ -2988,10 +3019,10 @@ class _MyTicketsModalSheet extends StatelessWidget {
                                 'Add-On: ${order.addOns.map((a) => '${a.quantity}x ${a.name}').join(', ')}',
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 10.5,
                                   fontWeight: FontWeight.w600,
-                                  color: AppTheme.accent,
+                                  color: p.accent,
                                 ),
                               ),
                             ),
@@ -3000,10 +3031,10 @@ class _MyTicketsModalSheet extends StatelessWidget {
                             '${formatIdr(order.totalPriceIdr)} • Gate ${firstStand.gateLabel}',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 13,
                               fontWeight: FontWeight.w900,
-                              color: AppTheme.primary,
+                              color: p.primary,
                             ),
                           ),
                           const SizedBox(height: 8),
@@ -3019,12 +3050,8 @@ class _MyTicketsModalSheet extends StatelessWidget {
                                       'my_ticket_wayfinder_${order.bookingCode}',
                                     ),
                                     style: OutlinedButton.styleFrom(
-                                      foregroundColor: Colors.white,
-                                      side: BorderSide(
-                                        color: Colors.white.withValues(
-                                          alpha: 0.18,
-                                        ),
-                                      ),
+                                      foregroundColor: p.textPrimary,
+                                      side: BorderSide(color: p.border),
                                       padding: const EdgeInsets.symmetric(
                                         horizontal: 8,
                                         vertical: 8,
@@ -3059,16 +3086,16 @@ class _MyTicketsModalSheet extends StatelessWidget {
                                 child: FilledButton.icon(
                                   style: FilledButton.styleFrom(
                                     backgroundColor: order.isPendingPayment
-                                        ? AppTheme.primary
-                                        : AppTheme.surfaceElevated,
+                                        ? p.primaryFill
+                                        : p.surfaceMuted,
                                     foregroundColor: order.isPendingPayment
-                                        ? Colors.black
+                                        ? p.onPrimaryFill
                                         : ((order.paymentStatus ==
                                                       OrderPaymentStatus
                                                           .expired ||
                                                   order.isRefunded)
-                                              ? AppTheme.textSecondary
-                                              : AppTheme.accent),
+                                              ? p.textSecondary
+                                              : p.accent),
                                     padding: const EdgeInsets.symmetric(
                                       horizontal: 8,
                                       vertical: 8,
@@ -3157,6 +3184,7 @@ class _ETicketModalSheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = AppTheme.of(context);
     final match = order.match;
     final bookedSeats = order.seats;
     final firstStand = standLookup(bookedSeats.first.standId);
@@ -3167,9 +3195,9 @@ class _ETicketModalSheet extends StatelessWidget {
     return Container(
       margin: const EdgeInsets.fromLTRB(12, 24, 12, 16),
       decoration: BoxDecoration(
-        color: AppTheme.surface,
+        color: p.surface,
         borderRadius: BorderRadius.circular(26),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.14)),
+        border: Border.all(color: p.border),
       ),
       child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
@@ -3180,54 +3208,58 @@ class _ETicketModalSheet extends StatelessWidget {
               width: 40,
               height: 4,
               decoration: BoxDecoration(
-                color: Colors.white24,
+                color: p.dragHandle,
                 borderRadius: BorderRadius.circular(2),
               ),
             ),
             const SizedBox(height: 16),
-            const CircleAvatar(
+            CircleAvatar(
               radius: 26,
-              backgroundColor: Color(0xFF064E3B),
-              child: Icon(
-                Icons.verified_rounded,
-                color: AppTheme.primary,
-                size: 32,
-              ),
+              backgroundColor: p.isDark
+                  ? const Color(0xFF064E3B)
+                  : const Color(0xFFD1FAE5),
+              child: Icon(Icons.verified_rounded, color: p.primary, size: 32),
             ),
             const SizedBox(height: 12),
             Text(
               isJustPurchased
                   ? 'Pemesanan Berhasil!'
                   : 'E-Ticket Resmi ${match.venueShortCode}',
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 18,
                 fontWeight: FontWeight.w800,
-                color: AppTheme.textPrimary,
+                color: p.textPrimary,
               ),
             ),
             const SizedBox(height: 4),
             Text(
               'E-Ticket resmi telah diterbitkan • Kode ${order.bookingCode}',
               textAlign: TextAlign.center,
-              style: const TextStyle(
-                fontSize: 12.5,
-                color: AppTheme.textSecondary,
-              ),
+              style: TextStyle(fontSize: 12.5, color: p.textSecondary),
             ),
             const SizedBox(height: 16),
 
             // Digital Pass / E-Ticket Card with Perforated Tear Line & Scannable QR Code
             Container(
               decoration: BoxDecoration(
-                gradient: const LinearGradient(
+                gradient: LinearGradient(
                   begin: Alignment.topLeft,
                   end: Alignment.bottomRight,
-                  colors: [Color(0xFF14223D), Color(0xFF0D1526)],
+                  colors: p.isDark
+                      ? const [Color(0xFF14223D), Color(0xFF0D1526)]
+                      : const [Color(0xFFFFFFFF), Color(0xFFF8FAFC)],
                 ),
                 borderRadius: BorderRadius.circular(20),
-                border: Border.all(
-                  color: AppTheme.primary.withValues(alpha: 0.45),
-                ),
+                border: Border.all(color: p.primary.withValues(alpha: 0.45)),
+                boxShadow: p.isLight
+                    ? [
+                        BoxShadow(
+                          color: Colors.black.withValues(alpha: 0.06),
+                          blurRadius: 12,
+                          offset: const Offset(0, 4),
+                        ),
+                      ]
+                    : null,
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -3246,10 +3278,10 @@ class _ETicketModalSheet extends StatelessWidget {
                                 '${match.venueShortCode} • ${match.competition.toUpperCase()}',
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 10,
                                   fontWeight: FontWeight.w800,
-                                  color: AppTheme.accent,
+                                  color: p.accent,
                                   letterSpacing: 0.9,
                                 ),
                               ),
@@ -3261,10 +3293,10 @@ class _ETicketModalSheet extends StatelessWidget {
                         const SizedBox(height: 6),
                         Text(
                           '${match.homeTeam} vs ${match.awayTeam}',
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 17,
                             fontWeight: FontWeight.w900,
-                            color: Colors.white,
+                            color: p.textPrimary,
                           ),
                         ),
                         const SizedBox(height: 2),
@@ -3272,9 +3304,9 @@ class _ETicketModalSheet extends StatelessWidget {
                           '${match.stadiumName} • ${match.kickoffLabel}',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 11.5,
-                            color: AppTheme.textSecondary,
+                            color: p.textSecondary,
                           ),
                         ),
                         const SizedBox(height: 3),
@@ -3282,10 +3314,10 @@ class _ETicketModalSheet extends StatelessWidget {
                           '${match.venueCity} • Kickoff ${match.countdownLabel}',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 10.5,
                             fontWeight: FontWeight.w700,
-                            color: AppTheme.primary,
+                            color: p.primary,
                           ),
                         ),
                         const SizedBox(height: 10),
@@ -3296,11 +3328,9 @@ class _ETicketModalSheet extends StatelessWidget {
                             vertical: 8,
                           ),
                           decoration: BoxDecoration(
-                            color: Colors.white.withValues(alpha: 0.05),
+                            color: p.surfaceElevated,
                             borderRadius: BorderRadius.circular(12),
-                            border: Border.all(
-                              color: Colors.white.withValues(alpha: 0.08),
-                            ),
+                            border: Border.all(color: p.borderSubtle),
                           ),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
@@ -3309,10 +3339,10 @@ class _ETicketModalSheet extends StatelessWidget {
                                 'Pemesan: ${order.customerName}',
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 11.5,
                                   fontWeight: FontWeight.w800,
-                                  color: Colors.white,
+                                  color: p.textPrimary,
                                 ),
                               ),
                               const SizedBox(height: 2),
@@ -3320,9 +3350,9 @@ class _ETicketModalSheet extends StatelessWidget {
                                 'ID: ${order.customerIdentityNumber} • ${order.customerPhoneOrEmail}',
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 10.5,
-                                  color: AppTheme.textSecondary,
+                                  color: p.textSecondary,
                                 ),
                               ),
                               const SizedBox(height: 2),
@@ -3330,10 +3360,10 @@ class _ETicketModalSheet extends StatelessWidget {
                                 'Bayar: ${order.paymentMethod.label}${order.paymentReference.isNotEmpty ? ' • ${order.paymentReference}' : ''}',
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 10.5,
                                   fontWeight: FontWeight.w700,
-                                  color: AppTheme.accent,
+                                  color: p.accent,
                                 ),
                               ),
                             ],
@@ -3345,24 +3375,25 @@ class _ETicketModalSheet extends StatelessWidget {
                           runSpacing: 6,
                           children: bookedSeats.map((s) {
                             final st = standLookup(s.standId);
+                            final catCol = p.readableCategory(st.accentColor);
                             return Container(
                               padding: const EdgeInsets.symmetric(
                                 horizontal: 10,
                                 vertical: 5,
                               ),
                               decoration: BoxDecoration(
-                                color: AppTheme.background,
+                                color: p.surface,
                                 borderRadius: BorderRadius.circular(999),
                                 border: Border.all(
-                                  color: st.accentColor.withValues(alpha: 0.5),
+                                  color: catCol.withValues(alpha: 0.5),
                                 ),
                               ),
                               child: Text(
                                 '${st.shortCode} • ${s.displayCode}',
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 11.5,
                                   fontWeight: FontWeight.w700,
-                                  color: Colors.white,
+                                  color: p.textPrimary,
                                 ),
                               ),
                             );
@@ -3382,21 +3413,21 @@ class _ETicketModalSheet extends StatelessWidget {
                                     vertical: 4,
                                   ),
                                   decoration: BoxDecoration(
-                                    color: const Color(0xFF083344),
+                                    color: p.accessibleBg,
                                     borderRadius: BorderRadius.circular(999),
                                     border: Border.all(
-                                      color: const Color(0xFF67E8F9),
+                                      color: p.accessibleBorder,
                                     ),
                                   ),
-                                  child: const Row(
+                                  child: Row(
                                     mainAxisSize: MainAxisSize.min,
                                     children: [
                                       Icon(
                                         Icons.accessible_rounded,
                                         size: 12,
-                                        color: Color(0xFF67E8F9),
+                                        color: p.accessibleFg,
                                       ),
-                                      SizedBox(width: 4),
+                                      const SizedBox(width: 4),
                                       Flexible(
                                         child: Text(
                                           'Prioritas Kursi Difabel',
@@ -3405,7 +3436,7 @@ class _ETicketModalSheet extends StatelessWidget {
                                           style: TextStyle(
                                             fontSize: 10.5,
                                             fontWeight: FontWeight.w800,
-                                            color: Color(0xFFA5F3FC),
+                                            color: p.accessibleFg,
                                           ),
                                         ),
                                       ),
@@ -3419,22 +3450,18 @@ class _ETicketModalSheet extends StatelessWidget {
                                     vertical: 4,
                                   ),
                                   decoration: BoxDecoration(
-                                    color: AppTheme.vipGold.withValues(
-                                      alpha: 0.14,
-                                    ),
+                                    color: p.vipGold.withValues(alpha: 0.14),
                                     borderRadius: BorderRadius.circular(999),
                                     border: Border.all(
-                                      color: AppTheme.vipGold.withValues(
-                                        alpha: 0.55,
-                                      ),
+                                      color: p.vipGold.withValues(alpha: 0.55),
                                     ),
                                   ),
-                                  child: const Text(
+                                  child: Text(
                                     'Kepemilikan Ditransfer',
                                     style: TextStyle(
                                       fontSize: 10.5,
                                       fontWeight: FontWeight.w800,
-                                      color: AppTheme.vipGold,
+                                      color: p.vipGold,
                                     ),
                                   ),
                                 ),
@@ -3450,21 +3477,21 @@ class _ETicketModalSheet extends StatelessWidget {
                               vertical: 8,
                             ),
                             decoration: BoxDecoration(
-                              color: AppTheme.accent.withValues(alpha: 0.09),
+                              color: p.accent.withValues(alpha: 0.09),
                               borderRadius: BorderRadius.circular(12),
                               border: Border.all(
-                                color: AppTheme.accent.withValues(alpha: 0.35),
+                                color: p.accent.withValues(alpha: 0.35),
                               ),
                             ),
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                const Text(
+                                Text(
                                   'VOUCHER ADD-ON MATCHDAY',
                                   style: TextStyle(
                                     fontSize: 9.5,
                                     fontWeight: FontWeight.w800,
-                                    color: AppTheme.accent,
+                                    color: p.accent,
                                     letterSpacing: 0.6,
                                   ),
                                 ),
@@ -3474,10 +3501,10 @@ class _ETicketModalSheet extends StatelessWidget {
                                     '• ${a.quantity}x ${a.name}',
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
+                                    style: TextStyle(
                                       fontSize: 11,
                                       fontWeight: FontWeight.w700,
-                                      color: Colors.white,
+                                      color: p.textPrimary,
                                     ),
                                   ),
                                 ),
@@ -3487,9 +3514,9 @@ class _ETicketModalSheet extends StatelessWidget {
                                     'Ambil di ${order.pickupBoothLabel}',
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
+                                    style: TextStyle(
                                       fontSize: 10,
-                                      color: AppTheme.textSecondary,
+                                      color: p.textSecondary,
                                     ),
                                   ),
                                 ],
@@ -3505,7 +3532,10 @@ class _ETicketModalSheet extends StatelessWidget {
                   SizedBox(
                     height: 20,
                     child: CustomPaint(
-                      painter: _PerforationPainter(bgColor: AppTheme.surface),
+                      painter: _PerforationPainter(
+                        bgColor: p.surface,
+                        dashColor: p.border,
+                      ),
                     ),
                   ),
 
@@ -3514,7 +3544,16 @@ class _ETicketModalSheet extends StatelessWidget {
                     padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
                     child: Row(
                       children: [
-                        QrMatrixView(data: qrValue, size: 86),
+                        Container(
+                          padding: p.isLight ? const EdgeInsets.all(2) : null,
+                          decoration: p.isLight
+                              ? BoxDecoration(
+                                  borderRadius: BorderRadius.circular(8),
+                                  border: Border.all(color: p.border),
+                                )
+                              : null,
+                          child: QrMatrixView(data: qrValue, size: 86),
+                        ),
                         const SizedBox(width: 14),
                         Expanded(
                           child: Column(
@@ -3522,28 +3561,28 @@ class _ETicketModalSheet extends StatelessWidget {
                             children: [
                               Text(
                                 'GATE ${firstStand.gateLabel} • ${firstStand.sectorCode}',
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 11,
                                   fontWeight: FontWeight.w800,
-                                  color: AppTheme.accent,
+                                  color: p.accent,
                                 ),
                               ),
                               const SizedBox(height: 3),
                               Text(
                                 '${bookedSeats.length} Tiket Terkonfirmasi',
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 13,
                                   fontWeight: FontWeight.w700,
-                                  color: Colors.white,
+                                  color: p.textPrimary,
                                 ),
                               ),
                               const SizedBox(height: 3),
                               Text(
                                 'Total: $totalIdrFormatted',
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 14,
                                   fontWeight: FontWeight.w900,
-                                  color: AppTheme.primary,
+                                  color: p.primary,
                                 ),
                               ),
                               if (order.discountIdr > 0 ||
@@ -3559,8 +3598,8 @@ class _ETicketModalSheet extends StatelessWidget {
                                     fontSize: 9.5,
                                     fontWeight: FontWeight.w700,
                                     color: order.discountIdr > 0
-                                        ? AppTheme.primary
-                                        : AppTheme.textSecondary,
+                                        ? p.primary
+                                        : p.textSecondary,
                                   ),
                                 ),
                               ],
@@ -3569,10 +3608,10 @@ class _ETicketModalSheet extends StatelessWidget {
                                 qrValue,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 9.5,
                                   fontFamily: 'monospace',
-                                  color: AppTheme.textSecondary,
+                                  color: p.textSecondary,
                                 ),
                               ),
                             ],
@@ -3594,10 +3633,8 @@ class _ETicketModalSheet extends StatelessWidget {
                       child: OutlinedButton.icon(
                         key: const ValueKey('open_gate_wayfinder_button'),
                         style: OutlinedButton.styleFrom(
-                          foregroundColor: Colors.white,
-                          side: BorderSide(
-                            color: Colors.white.withValues(alpha: 0.2),
-                          ),
+                          foregroundColor: p.textPrimary,
+                          side: BorderSide(color: p.border),
                           padding: const EdgeInsets.symmetric(
                             horizontal: 8,
                             vertical: 11,
@@ -3630,9 +3667,9 @@ class _ETicketModalSheet extends StatelessWidget {
                       child: OutlinedButton.icon(
                         key: const ValueKey('copy_booking_code_button'),
                         style: OutlinedButton.styleFrom(
-                          foregroundColor: AppTheme.accent,
+                          foregroundColor: p.accent,
                           side: BorderSide(
-                            color: AppTheme.accent.withValues(alpha: 0.45),
+                            color: p.accent.withValues(alpha: 0.45),
                           ),
                           padding: const EdgeInsets.symmetric(
                             horizontal: 8,
@@ -3668,10 +3705,8 @@ class _ETicketModalSheet extends StatelessWidget {
                       child: OutlinedButton.icon(
                         key: ValueKey('transfer_ticket_${order.bookingCode}'),
                         style: OutlinedButton.styleFrom(
-                          foregroundColor: Colors.white,
-                          side: BorderSide(
-                            color: Colors.white.withValues(alpha: 0.22),
-                          ),
+                          foregroundColor: p.textPrimary,
+                          side: BorderSide(color: p.border),
                           padding: const EdgeInsets.symmetric(
                             horizontal: 8,
                             vertical: 11,
@@ -3701,9 +3736,9 @@ class _ETicketModalSheet extends StatelessWidget {
                       child: OutlinedButton.icon(
                         key: ValueKey('refund_ticket_${order.bookingCode}'),
                         style: OutlinedButton.styleFrom(
-                          foregroundColor: AppTheme.danger,
+                          foregroundColor: p.danger,
                           side: BorderSide(
-                            color: AppTheme.danger.withValues(alpha: 0.45),
+                            color: p.danger.withValues(alpha: 0.45),
                           ),
                           padding: const EdgeInsets.symmetric(
                             horizontal: 8,
@@ -3742,10 +3777,8 @@ class _ETicketModalSheet extends StatelessWidget {
                       child: OutlinedButton.icon(
                         key: const ValueKey('open_printable_pass_button'),
                         style: OutlinedButton.styleFrom(
-                          foregroundColor: Colors.white,
-                          side: BorderSide(
-                            color: Colors.white.withValues(alpha: 0.24),
-                          ),
+                          foregroundColor: p.textPrimary,
+                          side: BorderSide(color: p.border),
                           padding: const EdgeInsets.symmetric(
                             horizontal: 8,
                             vertical: 11,
@@ -3775,9 +3808,9 @@ class _ETicketModalSheet extends StatelessWidget {
                       child: OutlinedButton.icon(
                         key: const ValueKey('ticket_verify_scan_button'),
                         style: OutlinedButton.styleFrom(
-                          foregroundColor: AppTheme.vipGold,
+                          foregroundColor: p.vipGold,
                           side: BorderSide(
-                            color: AppTheme.vipGold.withValues(alpha: 0.55),
+                            color: p.vipGold.withValues(alpha: 0.55),
                           ),
                           padding: const EdgeInsets.symmetric(
                             horizontal: 8,
@@ -3813,8 +3846,8 @@ class _ETicketModalSheet extends StatelessWidget {
               height: 48,
               child: FilledButton(
                 style: FilledButton.styleFrom(
-                  backgroundColor: AppTheme.primary,
-                  foregroundColor: Colors.black,
+                  backgroundColor: p.primaryFill,
+                  foregroundColor: p.onPrimaryFill,
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(14),
                   ),
@@ -3850,6 +3883,7 @@ class _SmartSeatFinderBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = AppTheme.of(context);
     final activePreset = controller.activeRecommendationPreset;
     final note = controller.recommendationNote;
     final focused = controller.focusedSeatForPov;
@@ -3857,22 +3891,18 @@ class _SmartSeatFinderBar extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
       decoration: BoxDecoration(
-        color: AppTheme.surface,
+        color: p.surface,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
+        border: Border.all(color: p.borderSubtle),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
             children: [
-              const Icon(
-                Icons.auto_awesome_rounded,
-                size: 13.5,
-                color: AppTheme.vipGold,
-              ),
+              Icon(Icons.auto_awesome_rounded, size: 13.5, color: p.vipGold),
               const SizedBox(width: 5),
-              const Expanded(
+              Expanded(
                 child: Text(
                   'Cari Cepat',
                   maxLines: 1,
@@ -3880,7 +3910,7 @@ class _SmartSeatFinderBar extends StatelessWidget {
                   style: TextStyle(
                     fontSize: 11.5,
                     fontWeight: FontWeight.w800,
-                    color: Colors.white,
+                    color: p.textPrimary,
                   ),
                 ),
               ),
@@ -3894,27 +3924,25 @@ class _SmartSeatFinderBar extends StatelessWidget {
                     vertical: 3.5,
                   ),
                   decoration: BoxDecoration(
-                    color: AppTheme.accent.withValues(alpha: 0.14),
+                    color: p.accent.withValues(alpha: 0.14),
                     borderRadius: BorderRadius.circular(999),
-                    border: Border.all(
-                      color: AppTheme.accent.withValues(alpha: 0.4),
-                    ),
+                    border: Border.all(color: p.accent.withValues(alpha: 0.4)),
                   ),
-                  child: const Row(
+                  child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Icon(
                         Icons.people_alt_outlined,
                         size: 11.5,
-                        color: AppTheme.accent,
+                        color: p.accent,
                       ),
-                      SizedBox(width: 4),
+                      const SizedBox(width: 4),
                       Text(
                         '2 Berdampingan',
                         style: TextStyle(
                           fontSize: 9.5,
                           fontWeight: FontWeight.w800,
-                          color: AppTheme.accent,
+                          color: p.accent,
                         ),
                       ),
                     ],
@@ -3932,8 +3960,9 @@ class _SmartSeatFinderBar extends StatelessWidget {
                 final isAccessiblePreset =
                     preset == SeatRecommendationPreset.accessible;
                 final activeAccent = isAccessiblePreset
-                    ? const Color(0xFF67E8F9)
-                    : AppTheme.vipGold;
+                    ? p.accessibleBorder
+                    : p.vipGold;
+                final accessibleTextCol = p.accessibleFg;
                 return Padding(
                   padding: const EdgeInsets.only(right: 6),
                   child: InkWell(
@@ -3953,17 +3982,17 @@ class _SmartSeatFinderBar extends StatelessWidget {
                       ),
                       decoration: BoxDecoration(
                         color: active
-                            ? activeAccent.withValues(alpha: 0.18)
-                            : AppTheme.background,
+                            ? activeAccent.withValues(alpha: 0.16)
+                            : (isAccessiblePreset
+                                  ? p.accessibleBg
+                                  : p.surfaceElevated),
                         borderRadius: BorderRadius.circular(999),
                         border: Border.all(
                           color: active
                               ? activeAccent
                               : (isAccessiblePreset
-                                    ? const Color(
-                                        0xFF67E8F9,
-                                      ).withValues(alpha: 0.35)
-                                    : Colors.white.withValues(alpha: 0.12)),
+                                    ? p.accessibleBorder.withValues(alpha: 0.45)
+                                    : p.border),
                         ),
                       ),
                       child: Row(
@@ -3973,9 +4002,7 @@ class _SmartSeatFinderBar extends StatelessWidget {
                             Icon(
                               Icons.accessible_rounded,
                               size: 11.5,
-                              color: active
-                                  ? activeAccent
-                                  : const Color(0xFF67E8F9),
+                              color: accessibleTextCol,
                             ),
                             const SizedBox(width: 4),
                           ],
@@ -3985,10 +4012,12 @@ class _SmartSeatFinderBar extends StatelessWidget {
                               fontSize: 10,
                               fontWeight: FontWeight.w700,
                               color: active
-                                  ? activeAccent
+                                  ? (isAccessiblePreset
+                                        ? accessibleTextCol
+                                        : activeAccent)
                                   : (isAccessiblePreset
-                                        ? const Color(0xFFA5F3FC)
-                                        : AppTheme.textSecondary),
+                                        ? accessibleTextCol
+                                        : p.textSecondary),
                             ),
                           ),
                         ],
@@ -4004,11 +4033,9 @@ class _SmartSeatFinderBar extends StatelessWidget {
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
               decoration: BoxDecoration(
-                color: AppTheme.background,
+                color: p.surfaceElevated,
                 borderRadius: BorderRadius.circular(10),
-                border: Border.all(
-                  color: AppTheme.primary.withValues(alpha: 0.35),
-                ),
+                border: Border.all(color: p.primary.withValues(alpha: 0.35)),
               ),
               child: Row(
                 children: [
@@ -4017,10 +4044,10 @@ class _SmartSeatFinderBar extends StatelessWidget {
                       note,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 10,
                         fontWeight: FontWeight.w700,
-                        color: Colors.white,
+                        color: p.textPrimary,
                       ),
                     ),
                   ),
@@ -4036,15 +4063,15 @@ class _SmartSeatFinderBar extends StatelessWidget {
                         vertical: 4,
                       ),
                       decoration: BoxDecoration(
-                        color: AppTheme.accent.withValues(alpha: 0.16),
+                        color: p.accent.withValues(alpha: 0.16),
                         borderRadius: BorderRadius.circular(7),
                       ),
-                      child: const Text(
+                      child: Text(
                         'Set B',
                         style: TextStyle(
                           fontSize: 9.5,
                           fontWeight: FontWeight.w800,
-                          color: AppTheme.accent,
+                          color: p.accent,
                         ),
                       ),
                     ),
@@ -4060,17 +4087,17 @@ class _SmartSeatFinderBar extends StatelessWidget {
                         vertical: 4,
                       ),
                       decoration: BoxDecoration(
-                        color: AppTheme.primary,
+                        color: p.primaryFill,
                         borderRadius: BorderRadius.circular(7),
                       ),
                       child: Text(
                         focused.status == SeatStatus.selected
                             ? 'Terpilih'
                             : 'Pilih',
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 9.5,
                           fontWeight: FontWeight.w900,
-                          color: Colors.black,
+                          color: p.onPrimaryFill,
                         ),
                       ),
                     ),
@@ -4087,8 +4114,9 @@ class _SmartSeatFinderBar extends StatelessWidget {
 
 class _PerforationPainter extends CustomPainter {
   final Color bgColor;
+  final Color dashColor;
 
-  _PerforationPainter({required this.bgColor});
+  _PerforationPainter({required this.bgColor, required this.dashColor});
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -4098,7 +4126,7 @@ class _PerforationPainter extends CustomPainter {
     canvas.drawCircle(Offset(size.width, cy), 9, notchPaint);
 
     final dashPaint = Paint()
-      ..color = Colors.white.withValues(alpha: 0.22)
+      ..color = dashColor
       ..strokeWidth = 1.4;
     for (double x = 14; x < size.width - 14; x += 8) {
       canvas.drawLine(Offset(x, cy), Offset(x + 4, cy), dashPaint);
@@ -4107,7 +4135,7 @@ class _PerforationPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _PerforationPainter oldDelegate) =>
-      oldDelegate.bgColor != bgColor;
+      oldDelegate.bgColor != bgColor || oldDelegate.dashColor != dashColor;
 }
 
 class _TransferHolderDialog extends StatefulWidget {
@@ -4143,7 +4171,8 @@ class _TransferHolderDialogState extends State<_TransferHolderDialog> {
     super.dispose();
   }
 
-  Widget _buildField({
+  Widget _buildField(
+    AppPalette p, {
     required Key fieldKey,
     required TextEditingController controller,
     required String label,
@@ -4152,12 +4181,20 @@ class _TransferHolderDialogState extends State<_TransferHolderDialog> {
     return TextFormField(
       key: fieldKey,
       controller: controller,
-      style: const TextStyle(color: Colors.white, fontSize: 13),
+      style: TextStyle(color: p.textPrimary, fontSize: 13),
       decoration: InputDecoration(
         labelText: label,
-        labelStyle: const TextStyle(fontSize: 12),
+        labelStyle: TextStyle(fontSize: 12, color: p.textSecondary),
         filled: true,
-        fillColor: AppTheme.background,
+        fillColor: p.surfaceElevated,
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: BorderSide(color: p.border),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: BorderSide(color: p.primary),
+        ),
         border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
       ),
       validator: validator,
@@ -4182,15 +4219,16 @@ class _TransferHolderDialogState extends State<_TransferHolderDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final p = AppTheme.of(context);
     return AlertDialog(
-      backgroundColor: AppTheme.surface,
+      backgroundColor: p.surface,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-      title: const Text(
+      title: Text(
         'Transfer Pemegang Tiket',
         style: TextStyle(
           fontSize: 16,
           fontWeight: FontWeight.w800,
-          color: Colors.white,
+          color: p.textPrimary,
         ),
       ),
       content: SingleChildScrollView(
@@ -4202,13 +4240,11 @@ class _TransferHolderDialogState extends State<_TransferHolderDialog> {
             children: [
               Text(
                 'QR lama akan otomatis hangus setelah kepemilikan ${widget.bookingCode} berpindah.',
-                style: const TextStyle(
-                  fontSize: 11.5,
-                  color: AppTheme.textSecondary,
-                ),
+                style: TextStyle(fontSize: 11.5, color: p.textSecondary),
               ),
               const SizedBox(height: 12),
               _buildField(
+                p,
                 fieldKey: const ValueKey('transfer_name_field'),
                 controller: _nameCtrl,
                 label: 'Nama Penerima',
@@ -4218,6 +4254,7 @@ class _TransferHolderDialogState extends State<_TransferHolderDialog> {
               ),
               const SizedBox(height: 10),
               _buildField(
+                p,
                 fieldKey: const ValueKey('transfer_id_field'),
                 controller: _idCtrl,
                 label: 'NIK / ID Penerima',
@@ -4227,6 +4264,7 @@ class _TransferHolderDialogState extends State<_TransferHolderDialog> {
               ),
               const SizedBox(height: 10),
               _buildField(
+                p,
                 fieldKey: const ValueKey('transfer_contact_field'),
                 controller: _contactCtrl,
                 label: 'No. WhatsApp / Email',
@@ -4246,8 +4284,8 @@ class _TransferHolderDialogState extends State<_TransferHolderDialog> {
         FilledButton(
           key: const ValueKey('submit_transfer_dialog_button'),
           style: FilledButton.styleFrom(
-            backgroundColor: AppTheme.primary,
-            foregroundColor: Colors.black,
+            backgroundColor: p.primaryFill,
+            foregroundColor: p.onPrimaryFill,
           ),
           onPressed: _submitting ? null : _submit,
           child: const Text('Transfer Tiket'),
@@ -4270,20 +4308,17 @@ class _CrowdSimulatorCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = AppTheme.of(context);
     final running = controller.isCrowdSimulatorRunning;
     final events = controller.simulatedEventsCount;
 
     return Container(
       padding: EdgeInsets.symmetric(horizontal: 10, vertical: compact ? 7 : 9),
       decoration: BoxDecoration(
-        color: running
-            ? AppTheme.vipGold.withValues(alpha: 0.08)
-            : AppTheme.surface,
+        color: running ? p.vipGold.withValues(alpha: 0.08) : p.surface,
         borderRadius: BorderRadius.circular(12),
         border: Border.all(
-          color: running
-              ? AppTheme.vipGold.withValues(alpha: 0.45)
-              : Colors.white.withValues(alpha: 0.08),
+          color: running ? p.vipGold.withValues(alpha: 0.45) : p.borderSubtle,
         ),
       ),
       child: Row(
@@ -4291,10 +4326,10 @@ class _CrowdSimulatorCard extends StatelessWidget {
           Icon(
             running ? Icons.sensors_rounded : Icons.groups_2_outlined,
             size: 14.5,
-            color: running ? AppTheme.vipGold : AppTheme.textSecondary,
+            color: running ? p.vipGold : p.textSecondary,
           ),
           const SizedBox(width: 6),
-          const Expanded(
+          Expanded(
             child: Text(
               'Demo Ramai',
               maxLines: 1,
@@ -4302,15 +4337,15 @@ class _CrowdSimulatorCard extends StatelessWidget {
               style: TextStyle(
                 fontSize: 11,
                 fontWeight: FontWeight.w700,
-                color: AppTheme.textSecondary,
+                color: p.textSecondary,
               ),
             ),
           ),
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2.5),
             decoration: BoxDecoration(
-              color: (running ? AppTheme.vipGold : Colors.white).withValues(
-                alpha: 0.10,
+              color: (running ? p.vipGold : p.textMuted).withValues(
+                alpha: 0.14,
               ),
               borderRadius: BorderRadius.circular(999),
             ),
@@ -4319,7 +4354,7 @@ class _CrowdSimulatorCard extends StatelessWidget {
               style: TextStyle(
                 fontSize: 9,
                 fontWeight: FontWeight.w800,
-                color: running ? AppTheme.vipGold : AppTheme.textSecondary,
+                color: running ? p.vipGold : p.textSecondary,
               ),
             ),
           ),
@@ -4327,12 +4362,8 @@ class _CrowdSimulatorCard extends StatelessWidget {
           OutlinedButton.icon(
             key: const ValueKey('crowd_simulator_toggle'),
             style: OutlinedButton.styleFrom(
-              foregroundColor: running ? AppTheme.vipGold : Colors.white,
-              side: BorderSide(
-                color: (running ? AppTheme.vipGold : Colors.white).withValues(
-                  alpha: 0.24,
-                ),
-              ),
+              foregroundColor: running ? p.vipGold : p.textPrimary,
+              side: BorderSide(color: running ? p.vipGold : p.border),
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
               minimumSize: Size.zero,
               tapTargetSize: MaterialTapTargetSize.shrinkWrap,
@@ -4357,8 +4388,8 @@ class _CrowdSimulatorCard extends StatelessWidget {
           FilledButton.icon(
             key: const ValueKey('crowd_simulator_burst'),
             style: FilledButton.styleFrom(
-              backgroundColor: AppTheme.accent.withValues(alpha: 0.16),
-              foregroundColor: AppTheme.accent,
+              backgroundColor: p.accent.withValues(alpha: 0.14),
+              foregroundColor: p.accent,
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
               minimumSize: Size.zero,
               tapTargetSize: MaterialTapTargetSize.shrinkWrap,

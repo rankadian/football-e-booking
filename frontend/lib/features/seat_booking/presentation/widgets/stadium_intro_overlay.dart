@@ -267,6 +267,18 @@ class StadiumIntroOverlay extends StatelessWidget {
             : Colors.white.withValues(alpha: 0.14),
       ),
     );
+    final AppPalette sheetPal = isHomeDaylight
+        ? AppPalette.light
+        : AppPalette.dark;
+    final Color matchBadgeBg = isHomeDaylight
+        ? const Color(0xFFEFF6FF)
+        : sheetPal.accent.withValues(alpha: 0.16);
+    final Color matchBadgeBorder = isHomeDaylight
+        ? const Color(0xFFBFDBFE)
+        : sheetPal.accent.withValues(alpha: 0.45);
+    final Color matchBadgeFg = isHomeDaylight
+        ? const Color(0xFF1D4ED8)
+        : sheetPal.accent;
 
     final Widget headerChild = SafeArea(
       bottom: false,
@@ -359,7 +371,7 @@ class StadiumIntroOverlay extends StatelessWidget {
                         borderRadius: BorderRadius.circular(999),
                         border: Border.all(
                           color: myOrdersCount > 0
-                              ? AppTheme.primary.withValues(alpha: 0.65)
+                              ? sheetPal.primary.withValues(alpha: 0.65)
                               : pillBorder,
                         ),
                         boxShadow: pillShadow,
@@ -371,9 +383,7 @@ class StadiumIntroOverlay extends StatelessWidget {
                             Icons.confirmation_number_outlined,
                             size: 14,
                             color: myOrdersCount > 0
-                                ? (isHomeDaylight
-                                      ? const Color(0xFF059669)
-                                      : AppTheme.primary)
+                                ? sheetPal.primary
                                 : pillText,
                           ),
                           const SizedBox(width: 5),
@@ -393,15 +403,15 @@ class StadiumIntroOverlay extends StatelessWidget {
                                 vertical: 1,
                               ),
                               decoration: BoxDecoration(
-                                color: AppTheme.primary,
+                                color: sheetPal.primaryFill,
                                 borderRadius: BorderRadius.circular(999),
                               ),
                               child: Text(
                                 '$myOrdersCount',
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 9.5,
                                   fontWeight: FontWeight.w900,
-                                  color: Colors.black,
+                                  color: sheetPal.onPrimaryFill,
                                 ),
                               ),
                             ),
@@ -442,15 +452,20 @@ class StadiumIntroOverlay extends StatelessWidget {
     );
 
     final Widget sheetChild = RepaintBoundary(
-      child: Container(
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 200),
         padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
         decoration: BoxDecoration(
-          color: Colors.white.withValues(alpha: 0.94),
+          color: sheetPal.surface.withValues(alpha: 0.94),
           borderRadius: BorderRadius.circular(24),
-          border: Border.all(color: Colors.white),
+          border: Border.all(
+            color: isHomeDaylight ? Colors.white : sheetPal.border,
+          ),
           boxShadow: [
             BoxShadow(
-              color: Colors.black.withValues(alpha: 0.22),
+              color: Colors.black.withValues(
+                alpha: isHomeDaylight ? 0.18 : 0.45,
+              ),
               blurRadius: 20,
               offset: const Offset(0, 8),
             ),
@@ -462,7 +477,7 @@ class StadiumIntroOverlay extends StatelessWidget {
           children: [
             Row(
               children: [
-                const Expanded(
+                Expanded(
                   child: Text(
                     'Upcoming matches',
                     maxLines: 1,
@@ -470,7 +485,7 @@ class StadiumIntroOverlay extends StatelessWidget {
                     style: TextStyle(
                       fontSize: 17.5,
                       fontWeight: FontWeight.w900,
-                      color: Color(0xFF0F172A),
+                      color: sheetPal.textPrimary,
                       letterSpacing: -0.4,
                     ),
                   ),
@@ -481,16 +496,16 @@ class StadiumIntroOverlay extends StatelessWidget {
                     vertical: 3,
                   ),
                   decoration: BoxDecoration(
-                    color: const Color(0xFFEFF6FF),
+                    color: matchBadgeBg,
                     borderRadius: BorderRadius.circular(999),
-                    border: Border.all(color: const Color(0xFFBFDBFE)),
+                    border: Border.all(color: matchBadgeBorder),
                   ),
                   child: Text(
                     '${activeMatch.venueShortCode} • ${dropdownMatches.length} Laga',
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 10.5,
                       fontWeight: FontWeight.w800,
-                      color: Color(0xFF1D4ED8),
+                      color: matchBadgeFg,
                     ),
                   ),
                 ),
@@ -500,11 +515,11 @@ class StadiumIntroOverlay extends StatelessWidget {
             PopupMenuButton<MatchInfo>(
               key: const ValueKey('match_dropdown_button'),
               initialValue: activeMatch,
-              color: Colors.white,
+              color: stadiumMenuBg,
               elevation: 8,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(16),
-                side: const BorderSide(color: Color(0xFFE2E8F0)),
+                side: BorderSide(color: sheetPal.border),
               ),
               onSelected: (selected) => onSelectMatch?.call(selected),
               itemBuilder: (_) => dropdownMatches.map((item) {
@@ -528,8 +543,8 @@ class StadiumIntroOverlay extends StatelessWidget {
                           height: 8,
                           decoration: BoxDecoration(
                             color: isSelected
-                                ? const Color(0xFF10B981)
-                                : const Color(0xFFCBD5E1),
+                                ? sheetPal.primary
+                                : sheetPal.border,
                             shape: BoxShape.circle,
                           ),
                         ),
@@ -548,16 +563,16 @@ class StadiumIntroOverlay extends StatelessWidget {
                                   fontWeight: isSelected
                                       ? FontWeight.w800
                                       : FontWeight.w700,
-                                  color: const Color(0xFF0F172A),
+                                  color: sheetPal.textPrimary,
                                 ),
                               ),
                               Text(
                                 '${item.competition} • ${item.kickoffLabel} • $priceText',
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 10,
-                                  color: Color(0xFF64748B),
+                                  color: sheetPal.textSecondary,
                                 ),
                               ),
                             ],
@@ -565,10 +580,10 @@ class StadiumIntroOverlay extends StatelessWidget {
                         ),
                         if (isSelected) ...[
                           const SizedBox(width: 6),
-                          const Icon(
+                          Icon(
                             Icons.check_circle_rounded,
                             size: 16,
-                            color: Color(0xFF1D4ED8),
+                            color: matchBadgeFg,
                           ),
                         ],
                       ],
@@ -579,9 +594,9 @@ class StadiumIntroOverlay extends StatelessWidget {
               child: Container(
                 padding: const EdgeInsets.fromLTRB(12, 10, 10, 10),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFF8FAFC),
+                  color: sheetPal.surfaceElevated,
                   borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: const Color(0xFFCBD5E1)),
+                  border: Border.all(color: sheetPal.border),
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -591,6 +606,7 @@ class StadiumIntroOverlay extends StatelessWidget {
                         _CircleTeamPill(
                           label: TeamVisualHelper.code(activeMatch.homeTeam),
                           color: TeamVisualHelper.color(activeMatch.homeTeam),
+                          isLightMode: isHomeDaylight,
                           size: 28,
                         ),
                         const SizedBox(width: 7),
@@ -601,10 +617,10 @@ class StadiumIntroOverlay extends StatelessWidget {
                             child: Text(
                               activeMatch.homeTeam,
                               maxLines: 1,
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 13.5,
                                 fontWeight: FontWeight.w800,
-                                color: Color(0xFF0F172A),
+                                color: sheetPal.textPrimary,
                                 letterSpacing: -0.2,
                               ),
                             ),
@@ -617,15 +633,15 @@ class StadiumIntroOverlay extends StatelessWidget {
                             vertical: 2,
                           ),
                           decoration: BoxDecoration(
-                            color: const Color(0xFFE2E8F0),
+                            color: sheetPal.surfaceMuted,
                             borderRadius: BorderRadius.circular(999),
                           ),
-                          child: const Text(
+                          child: Text(
                             'VS',
                             style: TextStyle(
                               fontSize: 8.5,
                               fontWeight: FontWeight.w900,
-                              color: Color(0xFF475569),
+                              color: sheetPal.textSecondary,
                             ),
                           ),
                         ),
@@ -636,10 +652,10 @@ class StadiumIntroOverlay extends StatelessWidget {
                             child: Text(
                               activeMatch.awayTeam,
                               maxLines: 1,
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 13.5,
                                 fontWeight: FontWeight.w800,
-                                color: Color(0xFF0F172A),
+                                color: sheetPal.textPrimary,
                                 letterSpacing: -0.2,
                               ),
                             ),
@@ -649,19 +665,20 @@ class StadiumIntroOverlay extends StatelessWidget {
                         _CircleTeamPill(
                           label: TeamVisualHelper.code(activeMatch.awayTeam),
                           color: TeamVisualHelper.color(activeMatch.awayTeam),
+                          isLightMode: isHomeDaylight,
                           size: 28,
                         ),
                         const SizedBox(width: 6),
                         Container(
                           padding: const EdgeInsets.all(3),
                           decoration: BoxDecoration(
-                            color: const Color(0xFFE2E8F0),
+                            color: sheetPal.surfaceMuted,
                             borderRadius: BorderRadius.circular(8),
                           ),
-                          child: const Icon(
+                          child: Icon(
                             Icons.keyboard_arrow_down_rounded,
                             size: 16,
-                            color: Color(0xFF334155),
+                            color: sheetPal.textPrimary,
                           ),
                         ),
                       ],
@@ -672,8 +689,8 @@ class StadiumIntroOverlay extends StatelessWidget {
                         Container(
                           width: 6,
                           height: 6,
-                          decoration: const BoxDecoration(
-                            color: Color(0xFF10B981),
+                          decoration: BoxDecoration(
+                            color: sheetPal.primary,
                             shape: BoxShape.circle,
                           ),
                         ),
@@ -683,18 +700,18 @@ class StadiumIntroOverlay extends StatelessWidget {
                             activeMatch.competition,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 10,
                               fontWeight: FontWeight.w700,
-                              color: Color(0xFF475569),
+                              color: sheetPal.textSecondary,
                             ),
                           ),
                         ),
                         const SizedBox(width: 6),
-                        const Icon(
+                        Icon(
                           Icons.schedule_rounded,
                           size: 11,
-                          color: Color(0xFF1D4ED8),
+                          color: matchBadgeFg,
                         ),
                         const SizedBox(width: 3),
                         Flexible(
@@ -702,10 +719,10 @@ class StadiumIntroOverlay extends StatelessWidget {
                             '${activeMatch.kickoffLabel} • ${activeMatch.countdownLabel}',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 10,
                               fontWeight: FontWeight.w700,
-                              color: Color(0xFF1D4ED8),
+                              color: matchBadgeFg,
                             ),
                           ),
                         ),
@@ -728,19 +745,19 @@ class StadiumIntroOverlay extends StatelessWidget {
                             : 'Harga mulai',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 10,
-                          color: Color(0xFF64748B),
+                          color: sheetPal.textMuted,
                           fontWeight: FontWeight.w600,
                         ),
                       ),
                       const SizedBox(height: 1),
                       Text(
                         _formatMinPrice(itemMinPrice),
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 15,
                           fontWeight: FontWeight.w900,
-                          color: Color(0xFF0F172A),
+                          color: sheetPal.textPrimary,
                         ),
                       ),
                     ],
@@ -749,8 +766,12 @@ class StadiumIntroOverlay extends StatelessWidget {
                 FilledButton(
                   key: const ValueKey('choose_seats_button'),
                   style: FilledButton.styleFrom(
-                    backgroundColor: const Color(0xFF1D4ED8),
-                    foregroundColor: Colors.white,
+                    backgroundColor: isHomeDaylight
+                        ? const Color(0xFF1D4ED8)
+                        : sheetPal.primaryFill,
+                    foregroundColor: isHomeDaylight
+                        ? Colors.white
+                        : sheetPal.onPrimaryFill,
                     padding: const EdgeInsets.symmetric(
                       horizontal: 16,
                       vertical: 11,
@@ -931,31 +952,39 @@ class StadiumIntroOverlay extends StatelessWidget {
 class _CircleTeamPill extends StatelessWidget {
   final String label;
   final Color color;
+  final bool isLightMode;
   final double size;
 
   const _CircleTeamPill({
     required this.label,
     required this.color,
+    this.isLightMode = true,
     this.size = 38,
   });
 
   @override
   Widget build(BuildContext context) {
+    final Color effectiveColor = isLightMode
+        ? color
+        : Color.lerp(color, Colors.white, 0.35)!;
     return Container(
       width: size,
       height: size,
       alignment: Alignment.center,
       decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.12),
+        color: effectiveColor.withValues(alpha: isLightMode ? 0.12 : 0.18),
         shape: BoxShape.circle,
-        border: Border.all(color: color.withValues(alpha: 0.35)),
+        border: Border.all(
+          color: effectiveColor.withValues(alpha: isLightMode ? 0.35 : 0.55),
+        ),
       ),
       child: Text(
         label,
-        style: const TextStyle(
+        style: TextStyle(
           fontSize: 10.5,
           fontWeight: FontWeight.w900,
-        ).copyWith(color: color),
+          color: effectiveColor,
+        ),
       ),
     );
   }

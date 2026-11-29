@@ -100,6 +100,7 @@ class _PendingPaymentSheetState extends State<PendingPaymentSheet> {
 
   @override
   Widget build(BuildContext context) {
+    final p = AppTheme.of(context);
     final order = widget.order;
     final firstStand = widget.standLookup(order.seats.first.standId);
     final expired = _remainingSeconds <= 0;
@@ -110,9 +111,9 @@ class _PendingPaymentSheetState extends State<PendingPaymentSheet> {
         maxHeight: MediaQuery.sizeOf(context).height * 0.88,
       ),
       decoration: BoxDecoration(
-        color: AppTheme.surface,
+        color: p.surface,
         borderRadius: BorderRadius.circular(26),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.14)),
+        border: Border.all(color: p.border),
       ),
       child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(18, 12, 18, 22),
@@ -125,7 +126,7 @@ class _PendingPaymentSheetState extends State<PendingPaymentSheet> {
                 width: 40,
                 height: 4,
                 decoration: BoxDecoration(
-                  color: Colors.white24,
+                  color: p.dragHandle,
                   borderRadius: BorderRadius.circular(2),
                 ),
               ),
@@ -133,13 +134,9 @@ class _PendingPaymentSheetState extends State<PendingPaymentSheet> {
             const SizedBox(height: 12),
             Row(
               children: [
-                const Icon(
-                  Icons.hourglass_top_rounded,
-                  color: AppTheme.vipGold,
-                  size: 20,
-                ),
+                Icon(Icons.hourglass_top_rounded, color: p.vipGold, size: 20),
                 const SizedBox(width: 8),
-                const Expanded(
+                Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -150,17 +147,14 @@ class _PendingPaymentSheetState extends State<PendingPaymentSheet> {
                         style: TextStyle(
                           fontSize: 16.5,
                           fontWeight: FontWeight.w800,
-                          color: Colors.white,
+                          color: p.textPrimary,
                         ),
                       ),
                       Text(
                         'Selesaikan pembayaran agar E-Ticket QR terbit.',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 11,
-                          color: AppTheme.textSecondary,
-                        ),
+                        style: TextStyle(fontSize: 11, color: p.textSecondary),
                       ),
                     ],
                   ),
@@ -172,12 +166,14 @@ class _PendingPaymentSheetState extends State<PendingPaymentSheet> {
                     vertical: 4.5,
                   ),
                   decoration: BoxDecoration(
-                    color: (expired ? AppTheme.danger : AppTheme.vipGold)
-                        .withValues(alpha: 0.18),
+                    color: (expired ? p.danger : p.vipGold).withValues(
+                      alpha: 0.14,
+                    ),
                     borderRadius: BorderRadius.circular(999),
                     border: Border.all(
-                      color: (expired ? AppTheme.danger : AppTheme.vipGold)
-                          .withValues(alpha: 0.6),
+                      color: (expired ? p.danger : p.vipGold).withValues(
+                        alpha: 0.6,
+                      ),
                     ),
                   ),
                   child: Text(
@@ -185,7 +181,7 @@ class _PendingPaymentSheetState extends State<PendingPaymentSheet> {
                     style: TextStyle(
                       fontSize: 11,
                       fontWeight: FontWeight.w900,
-                      color: expired ? AppTheme.danger : AppTheme.vipGold,
+                      color: expired ? p.danger : p.vipGold,
                     ),
                   ),
                 ),
@@ -197,11 +193,9 @@ class _PendingPaymentSheetState extends State<PendingPaymentSheet> {
             Container(
               padding: const EdgeInsets.all(13),
               decoration: BoxDecoration(
-                color: AppTheme.background,
+                color: p.surfaceElevated,
                 borderRadius: BorderRadius.circular(16),
-                border: Border.all(
-                  color: AppTheme.vipGold.withValues(alpha: 0.4),
-                ),
+                border: Border.all(color: p.vipGold.withValues(alpha: 0.45)),
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -213,10 +207,10 @@ class _PendingPaymentSheetState extends State<PendingPaymentSheet> {
                           'Order ${order.bookingCode} • ${firstStand.shortCode}',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 11.5,
                             fontWeight: FontWeight.w800,
-                            color: AppTheme.accent,
+                            color: p.accent,
                           ),
                         ),
                       ),
@@ -227,15 +221,15 @@ class _PendingPaymentSheetState extends State<PendingPaymentSheet> {
                           vertical: 2,
                         ),
                         decoration: BoxDecoration(
-                          color: AppTheme.vipGold.withValues(alpha: 0.18),
+                          color: p.vipGold.withValues(alpha: 0.15),
                           borderRadius: BorderRadius.circular(999),
                         ),
-                        child: const Text(
+                        child: Text(
                           'MENUNGGU BAYAR',
                           style: TextStyle(
                             fontSize: 9,
                             fontWeight: FontWeight.w900,
-                            color: AppTheme.vipGold,
+                            color: p.vipGold,
                           ),
                         ),
                       ),
@@ -244,19 +238,19 @@ class _PendingPaymentSheetState extends State<PendingPaymentSheet> {
                   const SizedBox(height: 6),
                   Text(
                     '${order.match.homeTeam} vs ${order.match.awayTeam}',
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 14.5,
                       fontWeight: FontWeight.w800,
-                      color: Colors.white,
+                      color: p.textPrimary,
                     ),
                   ),
                   const SizedBox(height: 2),
                   Text(
                     'Total Tagihan: ${widget.formatIdr(order.totalPriceIdr)}',
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 15.5,
                       fontWeight: FontWeight.w900,
-                      color: AppTheme.primary,
+                      color: p.primary,
                     ),
                   ),
                 ],
@@ -268,34 +262,43 @@ class _PendingPaymentSheetState extends State<PendingPaymentSheet> {
             Container(
               padding: const EdgeInsets.all(14),
               decoration: BoxDecoration(
-                color: AppTheme.background,
+                color: p.surfaceElevated,
                 borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: Colors.white.withValues(alpha: 0.10)),
+                border: Border.all(color: p.border),
               ),
               child: switch (order.paymentMethod) {
                 PaymentMethod.qris => Column(
                   children: [
-                    const Text(
+                    Text(
                       'QRIS Pembayaran Simulasi',
                       style: TextStyle(
                         fontSize: 12.5,
                         fontWeight: FontWeight.w800,
-                        color: Colors.white,
+                        color: p.textPrimary,
                       ),
                     ),
                     const SizedBox(height: 10),
-                    QrMatrixView(
-                      data:
-                          'QRIS:${order.paymentReference}:${order.totalPriceIdr}',
-                      size: 112,
+                    Container(
+                      padding: p.isLight ? const EdgeInsets.all(3) : null,
+                      decoration: p.isLight
+                          ? BoxDecoration(
+                              borderRadius: BorderRadius.circular(8),
+                              border: Border.all(color: p.border),
+                            )
+                          : null,
+                      child: QrMatrixView(
+                        data:
+                            'QRIS:${order.paymentReference}:${order.totalPriceIdr}',
+                        size: 112,
+                      ),
                     ),
                     const SizedBox(height: 8),
                     Text(
                       'Ref: ${order.paymentReference}',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 11,
                         fontFamily: 'monospace',
-                        color: AppTheme.textSecondary,
+                        color: p.textSecondary,
                       ),
                     ),
                   ],
@@ -303,12 +306,12 @@ class _PendingPaymentSheetState extends State<PendingPaymentSheet> {
                 PaymentMethod.virtualAccount => Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text(
+                    Text(
                       'Nomor Virtual Account (Simulasi)',
                       style: TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w800,
-                        color: Colors.white,
+                        color: p.textPrimary,
                       ),
                     ),
                     const SizedBox(height: 8),
@@ -317,11 +320,11 @@ class _PendingPaymentSheetState extends State<PendingPaymentSheet> {
                         Expanded(
                           child: Text(
                             _vaNumber(),
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 16,
                               fontWeight: FontWeight.w900,
                               fontFamily: 'monospace',
-                              color: AppTheme.accent,
+                              color: p.accent,
                             ),
                           ),
                         ),
@@ -339,49 +342,43 @@ class _PendingPaymentSheetState extends State<PendingPaymentSheet> {
                               );
                             }
                           },
-                          icon: const Icon(
+                          icon: Icon(
                             Icons.copy_rounded,
                             size: 18,
-                            color: AppTheme.accent,
+                            color: p.accent,
                           ),
                         ),
                       ],
                     ),
                     Text(
                       'Ref: ${order.paymentReference} • Otomatis terverifikasi',
-                      style: const TextStyle(
-                        fontSize: 10.5,
-                        color: AppTheme.textSecondary,
-                      ),
+                      style: TextStyle(fontSize: 10.5, color: p.textSecondary),
                     ),
                   ],
                 ),
                 PaymentMethod.ewallet => Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text(
+                    Text(
                       'Konfirmasi E-Wallet (Simulasi)',
                       style: TextStyle(
                         fontSize: 12.5,
                         fontWeight: FontWeight.w800,
-                        color: Colors.white,
+                        color: p.textPrimary,
                       ),
                     ),
                     const SizedBox(height: 5),
                     Text(
                       'Notifikasi tagihan ${widget.formatIdr(order.totalPriceIdr)} dikirim ke ${order.customerPhoneOrEmail}.',
-                      style: const TextStyle(
-                        fontSize: 11.5,
-                        color: AppTheme.textSecondary,
-                      ),
+                      style: TextStyle(fontSize: 11.5, color: p.textSecondary),
                     ),
                     const SizedBox(height: 5),
                     Text(
                       'Kode Referensi: ${order.paymentReference}',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 11,
                         fontFamily: 'monospace',
-                        color: AppTheme.accent,
+                        color: p.accent,
                       ),
                     ),
                   ],
@@ -395,8 +392,8 @@ class _PendingPaymentSheetState extends State<PendingPaymentSheet> {
               child: FilledButton.icon(
                 key: const ValueKey('simulate_confirm_payment_button'),
                 style: FilledButton.styleFrom(
-                  backgroundColor: AppTheme.primary,
-                  foregroundColor: Colors.black,
+                  backgroundColor: p.primaryFill,
+                  foregroundColor: p.onPrimaryFill,
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(14),
                   ),
@@ -424,10 +421,8 @@ class _PendingPaymentSheetState extends State<PendingPaymentSheet> {
                   child: OutlinedButton(
                     key: const ValueKey('cancel_pending_order_button'),
                     style: OutlinedButton.styleFrom(
-                      foregroundColor: AppTheme.danger,
-                      side: BorderSide(
-                        color: AppTheme.danger.withValues(alpha: 0.45),
-                      ),
+                      foregroundColor: p.danger,
+                      side: BorderSide(color: p.danger.withValues(alpha: 0.45)),
                       padding: const EdgeInsets.symmetric(vertical: 11),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(12),
@@ -451,10 +446,8 @@ class _PendingPaymentSheetState extends State<PendingPaymentSheet> {
                   child: OutlinedButton(
                     key: const ValueKey('pay_later_button'),
                     style: OutlinedButton.styleFrom(
-                      foregroundColor: Colors.white,
-                      side: BorderSide(
-                        color: Colors.white.withValues(alpha: 0.2),
-                      ),
+                      foregroundColor: p.textPrimary,
+                      side: BorderSide(color: p.border),
                       padding: const EdgeInsets.symmetric(vertical: 11),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(12),

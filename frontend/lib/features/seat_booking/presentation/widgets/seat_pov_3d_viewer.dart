@@ -172,6 +172,8 @@ class SeatPov3DViewer extends StatefulWidget {
   final SeatEntity initialSeat;
   final MatchInfo? match;
   final List<SeatEntity> standSeats;
+  final bool initialDaylight;
+  final ValueChanged<bool>? onDaylightChanged;
   final SeatEntity? Function(SeatEntity current, {int dRow, int dCol})
   onStepSeat;
   final String? Function(SeatEntity seat) onSelectSeat;
@@ -182,6 +184,8 @@ class SeatPov3DViewer extends StatefulWidget {
     required this.initialSeat,
     this.match,
     this.standSeats = const [],
+    this.initialDaylight = true,
+    this.onDaylightChanged,
     required this.onStepSeat,
     required this.onSelectSeat,
   });
@@ -199,7 +203,7 @@ class _SeatPov3DViewerState extends State<SeatPov3DViewer>
   late double _yaw;
   late double _pitch;
   double _fovDegrees = 70.0;
-  bool _isDaylight = false;
+  late bool _isDaylight;
 
   late final ValueNotifier<PovCameraPose> _poseNotifier;
 
@@ -216,6 +220,7 @@ class _SeatPov3DViewerState extends State<SeatPov3DViewer>
   @override
   void initState() {
     super.initState();
+    _isDaylight = widget.initialDaylight;
     _currentSeat = widget.initialSeat;
     _poseNotifier = ValueNotifier(
       const PovCameraPose(yaw: 0, pitch: 0, fovDegrees: 70.0),
@@ -353,554 +358,603 @@ class _SeatPov3DViewerState extends State<SeatPov3DViewer>
         _currentSeat.status == SeatStatus.sold ||
         _currentSeat.status == SeatStatus.reserved;
 
-    return Scaffold(
-      backgroundColor: _isDaylight
-          ? const Color(0xFF87CEEB)
-          : const Color(0xFF030712),
-      body: Stack(
-        children: [
-          // 1. Fullscreen 360° Interactive Stadium POV Panorama (zero widget rebuilds during pan)
-          MouseRegion(
-            onHover: (event) {
-              if (!_gyroMode) return;
-              final size = MediaQuery.of(context).size;
-              final nx = (event.position.dx / size.width - 0.5) * 2;
-              final ny = (event.position.dy / size.height - 0.5) * 2;
-              _targetGyroYaw = nx * 0.42;
-              _targetGyroPitch = -ny * 0.25;
-            },
-            child: Listener(
-              onPointerSignal: (event) {
-                if (event is PointerScrollEvent) {
-                  _fovDegrees = (_fovDegrees + event.scrollDelta.dy * 0.04)
-                      .clamp(28.0, 84.0);
-                  _syncPoseNotifier();
-                }
-              },
-              child: GestureDetector(
-                onPanStart: (_) {
-                  _velYaw = 0;
-                  _velPitch = 0;
-                },
-                onPanUpdate: (details) {
-                  _yaw += details.delta.dx * 0.0055;
-                  _pitch = (_pitch + details.delta.dy * 0.0045).clamp(
-                    _minPitch,
-                    _maxPitch,
-                  );
-                  _syncPoseNotifier();
-                },
-                onPanEnd: (details) {
-                  final vx = details.velocity.pixelsPerSecond.dx;
-                  final vy = details.velocity.pixelsPerSecond.dy;
-                  _velYaw = (vx * 0.000045).clamp(-0.045, 0.045);
-                  _velPitch = (vy * 0.000035).clamp(-0.035, 0.035);
-                  if (_velYaw.abs() > 0.0001 || _velPitch.abs() > 0.0001) {
-                    if (!_ticker.isAnimating) {
-                      _ticker.repeat();
-                    }
-                  }
-                },
-                child: StadiumPovCanvas(
-                  camPos: _effectiveEyePos,
-                  yaw: _effectiveYaw,
-                  pitch: _effectivePitch,
-                  fovDegrees: _fovDegrees,
-                  currentStandSide: widget.stand.side,
-                  currentSeat: _currentSeat,
-                  standSeats: widget.standSeats,
-                  match: widget.match,
-                  isDaylight: _isDaylight,
-                  poseListenable: _poseNotifier,
-                ),
-              ),
-            ),
-          ),
-
-          // 2. Top HUD: Back button, Seat badge, Day/Night & Gyro toggles + Compass
-          SafeArea(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Row(
-                    children: [
-                      IconButton.filled(
-                        style: IconButton.styleFrom(
-                          backgroundColor: Colors.black.withValues(alpha: 0.68),
-                        ),
-                        onPressed: () => Navigator.of(context).pop(),
-                        icon: const Icon(Icons.arrow_back, color: Colors.white),
+    return Theme(
+      data: _isDaylight ? AppTheme.lightTheme : AppTheme.darkTheme,
+      child: Builder(
+        builder: (themedContext) {
+          final p = AppTheme.of(themedContext);
+          return Scaffold(
+            backgroundColor: _isDaylight
+                ? const Color(0xFF87CEEB)
+                : const Color(0xFF030712),
+            body: Stack(
+              children: [
+                // 1. Fullscreen 360° Interactive Stadium POV Panorama (zero widget rebuilds during pan)
+                MouseRegion(
+                  onHover: (event) {
+                    if (!_gyroMode) return;
+                    final size = MediaQuery.of(themedContext).size;
+                    final nx = (event.position.dx / size.width - 0.5) * 2;
+                    final ny = (event.position.dy / size.height - 0.5) * 2;
+                    _targetGyroYaw = nx * 0.42;
+                    _targetGyroPitch = -ny * 0.25;
+                  },
+                  child: Listener(
+                    onPointerSignal: (event) {
+                      if (event is PointerScrollEvent) {
+                        _fovDegrees =
+                            (_fovDegrees + event.scrollDelta.dy * 0.04).clamp(
+                              28.0,
+                              84.0,
+                            );
+                        _syncPoseNotifier();
+                      }
+                    },
+                    child: GestureDetector(
+                      onPanStart: (_) {
+                        _velYaw = 0;
+                        _velPitch = 0;
+                      },
+                      onPanUpdate: (details) {
+                        _yaw += details.delta.dx * 0.0055;
+                        _pitch = (_pitch + details.delta.dy * 0.0045).clamp(
+                          _minPitch,
+                          _maxPitch,
+                        );
+                        _syncPoseNotifier();
+                      },
+                      onPanEnd: (details) {
+                        final vx = details.velocity.pixelsPerSecond.dx;
+                        final vy = details.velocity.pixelsPerSecond.dy;
+                        _velYaw = (vx * 0.000045).clamp(-0.045, 0.045);
+                        _velPitch = (vy * 0.000035).clamp(-0.035, 0.035);
+                        if (_velYaw.abs() > 0.0001 ||
+                            _velPitch.abs() > 0.0001) {
+                          if (!_ticker.isAnimating) {
+                            _ticker.repeat();
+                          }
+                        }
+                      },
+                      child: StadiumPovCanvas(
+                        camPos: _effectiveEyePos,
+                        yaw: _effectiveYaw,
+                        pitch: _effectivePitch,
+                        fovDegrees: _fovDegrees,
+                        currentStandSide: widget.stand.side,
+                        currentSeat: _currentSeat,
+                        standSeats: widget.standSeats,
+                        match: widget.match,
+                        isDaylight: _isDaylight,
+                        poseListenable: _poseNotifier,
                       ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 14,
-                            vertical: 10,
-                          ),
-                          decoration: BoxDecoration(
-                            color: Colors.black.withValues(alpha: 0.68),
-                            borderRadius: BorderRadius.circular(14),
-                            border: Border.all(
-                              color: Colors.white.withValues(alpha: 0.14),
-                            ),
-                          ),
-                          child: Row(
-                            children: [
-                              Container(
-                                width: 10,
-                                height: 10,
-                                decoration: BoxDecoration(
-                                  color: widget.stand.accentColor,
-                                  shape: BoxShape.circle,
-                                ),
+                    ),
+                  ),
+                ),
+
+                // 2. Top HUD: Back button, Seat badge, Day/Night & Gyro toggles + Compass
+                SafeArea(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Row(
+                          children: [
+                            IconButton.filled(
+                              style: IconButton.styleFrom(
+                                backgroundColor: p.surfaceOverlay,
+                                side: BorderSide(color: p.border),
                               ),
-                              const SizedBox(width: 10),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  mainAxisSize: MainAxisSize.min,
+                              onPressed: () =>
+                                  Navigator.of(themedContext).pop(),
+                              icon: Icon(
+                                Icons.arrow_back,
+                                color: p.textPrimary,
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 14,
+                                  vertical: 10,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: p.surfaceOverlay,
+                                  borderRadius: BorderRadius.circular(14),
+                                  border: Border.all(color: p.border),
+                                ),
+                                child: Row(
                                   children: [
-                                    Text(
-                                      'POV Kursi ${_currentSeat.displayCode} • ${widget.stand.shortCode} (360°)',
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(
-                                        fontSize: 13,
-                                        fontWeight: FontWeight.w700,
-                                        color: Colors.white,
+                                    Container(
+                                      width: 10,
+                                      height: 10,
+                                      decoration: BoxDecoration(
+                                        color: p.readableCategory(
+                                          widget.stand.accentColor,
+                                        ),
+                                        shape: BoxShape.circle,
                                       ),
                                     ),
-                                    Text(
-                                      '${_currentSeat.tierLabel} • Jarak ${_distanceToCenterMeters.toStringAsFixed(0)} m • Tinggi ${_effectiveEyePos.y.toStringAsFixed(1)} m',
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(
-                                        fontSize: 11,
-                                        color: AppTheme.textSecondary,
+                                    const SizedBox(width: 10),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Text(
+                                            'POV Kursi ${_currentSeat.displayCode} • ${widget.stand.shortCode} (360°)',
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(
+                                              fontSize: 13,
+                                              fontWeight: FontWeight.w700,
+                                              color: p.textPrimary,
+                                            ),
+                                          ),
+                                          Text(
+                                            '${_currentSeat.tierLabel} • Jarak ${_distanceToCenterMeters.toStringAsFixed(0)} m • Tinggi ${_effectiveEyePos.y.toStringAsFixed(1)} m',
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(
+                                              fontSize: 11,
+                                              color: p.textSecondary,
+                                            ),
+                                          ),
+                                        ],
                                       ),
                                     ),
                                   ],
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Tooltip(
+                              message: _isDaylight
+                                  ? 'Mode Malam (Floodlight)'
+                                  : 'Mode Siang (Daylight)',
+                              child: InkWell(
+                                key: const ValueKey('pov_daylight_toggle'),
+                                onTap: () {
+                                  setState(() => _isDaylight = !_isDaylight);
+                                  widget.onDaylightChanged?.call(_isDaylight);
+                                },
+                                borderRadius: BorderRadius.circular(12),
+                                child: Container(
+                                  padding: const EdgeInsets.all(10),
+                                  decoration: BoxDecoration(
+                                    color: p.surfaceOverlay,
+                                    borderRadius: BorderRadius.circular(12),
+                                    border: Border.all(
+                                      color: _isDaylight ? p.vipGold : p.border,
+                                    ),
+                                  ),
+                                  child: Icon(
+                                    _isDaylight
+                                        ? Icons.wb_sunny
+                                        : Icons.nightlight_round,
+                                    size: 16,
+                                    color: _isDaylight
+                                        ? p.vipGold
+                                        : p.textPrimary,
+                                  ),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            Tooltip(
+                              message: _gyroMode
+                                  ? 'Gyro / Parallax Aktif'
+                                  : 'Aktifkan Mode Gyro / Parallax',
+                              child: InkWell(
+                                onTap: () {
+                                  setState(() {
+                                    _gyroMode = !_gyroMode;
+                                    if (_gyroMode) {
+                                      if (!_ticker.isAnimating) {
+                                        _ticker.repeat();
+                                      }
+                                    } else {
+                                      _targetGyroYaw = 0;
+                                      _targetGyroPitch = 0;
+                                    }
+                                  });
+                                },
+                                borderRadius: BorderRadius.circular(12),
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 10,
+                                    vertical: 10,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: _gyroMode
+                                        ? p.accent.withValues(
+                                            alpha: p.isDark ? 0.24 : 0.14,
+                                          )
+                                        : p.surfaceOverlay,
+                                    borderRadius: BorderRadius.circular(12),
+                                    border: Border.all(
+                                      color: _gyroMode ? p.accent : p.border,
+                                    ),
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(
+                                        Icons.screen_rotation_alt,
+                                        size: 16,
+                                        color: _gyroMode
+                                            ? p.accent
+                                            : p.textPrimary,
+                                      ),
+                                      const SizedBox(width: 5),
+                                      Text(
+                                        'Gyro',
+                                        style: TextStyle(
+                                          fontSize: 11.5,
+                                          fontWeight: FontWeight.w700,
+                                          color: _gyroMode
+                                              ? p.accent
+                                              : p.textPrimary,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                        ValueListenableBuilder<PovCameraPose>(
+                          valueListenable: _poseNotifier,
+                          builder: (context, pose, _) {
+                            final deg = _compassDegreesForYaw(pose.yaw);
+                            final cardinal = _compassCardinalForDegrees(deg);
+                            final pitchDelta = _pitchCenterAngleDeltaForYaw(
+                              pose.yaw,
+                            );
+                            final lookingAway = pitchDelta.abs() > 0.78;
+                            return Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Flexible(
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 12,
+                                      vertical: 5,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: p.surfaceOverlay,
+                                      borderRadius: BorderRadius.circular(999),
+                                      border: Border.all(color: p.border),
+                                    ),
+                                    child: FittedBox(
+                                      fit: BoxFit.scaleDown,
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Icon(
+                                            Icons.explore_outlined,
+                                            size: 14,
+                                            color: p.accent,
+                                          ),
+                                          const SizedBox(width: 6),
+                                          Text(
+                                            '$cardinal • $deg°',
+                                            style: TextStyle(
+                                              fontSize: 11,
+                                              fontWeight: FontWeight.w700,
+                                              color: p.textPrimary,
+                                            ),
+                                          ),
+                                          if (lookingAway) ...[
+                                            const SizedBox(width: 8),
+                                            GestureDetector(
+                                              onTap: () =>
+                                                  _aimAtTarget(0, 0, 0),
+                                              child: Container(
+                                                padding:
+                                                    const EdgeInsets.symmetric(
+                                                      horizontal: 8,
+                                                      vertical: 2,
+                                                    ),
+                                                decoration: BoxDecoration(
+                                                  color: p.primary.withValues(
+                                                    alpha: p.isDark
+                                                        ? 0.25
+                                                        : 0.14,
+                                                  ),
+                                                  borderRadius:
+                                                      BorderRadius.circular(
+                                                        999,
+                                                      ),
+                                                ),
+                                                child: Row(
+                                                  mainAxisSize:
+                                                      MainAxisSize.min,
+                                                  children: [
+                                                    Icon(
+                                                      pitchDelta > 0
+                                                          ? Icons.turn_left
+                                                          : Icons.turn_right,
+                                                      size: 12,
+                                                      color: p.primary,
+                                                    ),
+                                                    const SizedBox(width: 3),
+                                                    Text(
+                                                      'Ke Lapangan',
+                                                      style: TextStyle(
+                                                        fontSize: 10,
+                                                        fontWeight:
+                                                            FontWeight.w700,
+                                                        color: p.primary,
+                                                      ),
+                                                    ),
+                                                  ],
+                                                ),
+                                              ),
+                                            ),
+                                          ],
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            );
+                          },
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+
+                // 3. Zoom Slider (Right edge)
+                Positioned(
+                  right: 14,
+                  top: MediaQuery.of(themedContext).size.height * 0.25,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      vertical: 10,
+                      horizontal: 6,
+                    ),
+                    decoration: BoxDecoration(
+                      color: p.surfaceOverlay,
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(color: p.border),
+                    ),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(Icons.zoom_in, size: 16, color: p.textSecondary),
+                        RotatedBox(
+                          quarterTurns: 3,
+                          child: SizedBox(
+                            width: 130,
+                            child: ValueListenableBuilder<PovCameraPose>(
+                              valueListenable: _poseNotifier,
+                              builder: (context, pose, _) => Slider(
+                                value: (112 - pose.fovDegrees).clamp(
+                                  28.0,
+                                  84.0,
+                                ),
+                                min: 28,
+                                max: 84,
+                                activeColor: p.accent,
+                                inactiveColor: p.border,
+                                onChanged: (v) {
+                                  _fovDegrees = 112 - v;
+                                  _syncPoseNotifier();
+                                },
+                              ),
+                            ),
+                          ),
+                        ),
+                        Icon(Icons.zoom_out, size: 16, color: p.textSecondary),
+                      ],
+                    ),
+                  ),
+                ),
+
+                // 4. Bottom Controls: Camera presets + Step Adjacent Seats + Select CTA
+                Positioned(
+                  left: 16,
+                  right: 16,
+                  bottom: 20,
+                  child: SafeArea(
+                    top: false,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        SingleChildScrollView(
+                          scrollDirection: Axis.horizontal,
+                          child: Row(
+                            children: [
+                              _LookChip(
+                                label: 'Tengah Lapangan',
+                                icon: Icons.center_focus_strong,
+                                onTap: () => _aimAtTarget(0, 0, 0),
+                              ),
+                              const SizedBox(width: 8),
+                              _LookChip(
+                                label: 'Gawang Utara',
+                                icon: Icons.sports_soccer,
+                                onTap: () => _aimAtTarget(0, 1.5, -52.5),
+                              ),
+                              const SizedBox(width: 8),
+                              _LookChip(
+                                label: 'Gawang Selatan',
+                                icon: Icons.sports_soccer,
+                                onTap: () => _aimAtTarget(0, 1.5, 52.5),
+                              ),
+                              const SizedBox(width: 8),
+                              _LookChip(
+                                label: 'Atap & Lampu',
+                                icon: Icons.wb_sunny_outlined,
+                                onTap: () => _aimAtTarget(0, 26, 0),
+                              ),
+                              const SizedBox(width: 8),
+                              _LookChip(
+                                label: 'Belakang 180°',
+                                icon: Icons.threesixty,
+                                onTap: () {
+                                  _yaw += math.pi;
+                                  _velYaw = 0;
+                                  _syncPoseNotifier();
+                                },
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+
+                        Container(
+                          padding: const EdgeInsets.all(14),
+                          decoration: BoxDecoration(
+                            color: p.surface.withValues(alpha: 0.94),
+                            borderRadius: BorderRadius.circular(18),
+                            border: Border.all(color: p.border),
+                          ),
+                          child: Column(
+                            children: [
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: _StepButton(
+                                      icon: Icons.arrow_downward,
+                                      label: 'Lebih Depan',
+                                      onTap:
+                                          widget.onStepSeat(
+                                                _currentSeat,
+                                                dRow: -1,
+                                              ) !=
+                                              null
+                                          ? () => _stepSeat(dRow: -1)
+                                          : null,
+                                    ),
+                                  ),
+                                  Expanded(
+                                    child: _StepButton(
+                                      icon: Icons.arrow_upward,
+                                      label: 'Lebih Tinggi',
+                                      onTap:
+                                          widget.onStepSeat(
+                                                _currentSeat,
+                                                dRow: 1,
+                                              ) !=
+                                              null
+                                          ? () => _stepSeat(dRow: 1)
+                                          : null,
+                                    ),
+                                  ),
+                                  Expanded(
+                                    child: _StepButton(
+                                      icon: Icons.arrow_back,
+                                      label: 'Geser Kiri',
+                                      onTap:
+                                          widget.onStepSeat(
+                                                _currentSeat,
+                                                dCol: -1,
+                                              ) !=
+                                              null
+                                          ? () => _stepSeat(dCol: -1)
+                                          : null,
+                                    ),
+                                  ),
+                                  Expanded(
+                                    child: _StepButton(
+                                      icon: Icons.arrow_forward,
+                                      label: 'Geser Kanan',
+                                      onTap:
+                                          widget.onStepSeat(
+                                                _currentSeat,
+                                                dCol: 1,
+                                              ) !=
+                                              null
+                                          ? () => _stepSeat(dCol: 1)
+                                          : null,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 12),
+                              SizedBox(
+                                width: double.infinity,
+                                height: 46,
+                                child: FilledButton.icon(
+                                  style: FilledButton.styleFrom(
+                                    backgroundColor: isSelected
+                                        ? p.surfaceElevated
+                                        : (isBlocked
+                                              ? p.occupied
+                                              : p.primaryFill),
+                                    foregroundColor: isSelected
+                                        ? p.textPrimary
+                                        : (isBlocked
+                                              ? p.textSecondary
+                                              : p.onPrimaryFill),
+                                    side: isSelected
+                                        ? BorderSide(color: p.border)
+                                        : null,
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(12),
+                                    ),
+                                  ),
+                                  onPressed: isBlocked
+                                      ? null
+                                      : () {
+                                          final err = widget.onSelectSeat(
+                                            _currentSeat,
+                                          );
+                                          if (err != null) {
+                                            ScaffoldMessenger.of(
+                                              themedContext,
+                                            ).showSnackBar(
+                                              SnackBar(content: Text(err)),
+                                            );
+                                            return;
+                                          }
+                                          setState(() {
+                                            _currentSeat = _currentSeat
+                                                .copyWith(
+                                                  status: SeatStatus.selected,
+                                                );
+                                          });
+                                          Navigator.of(themedContext).pop();
+                                        },
+                                  icon: Icon(
+                                    isSelected
+                                        ? Icons.check_circle
+                                        : (isBlocked
+                                              ? Icons.lock
+                                              : Icons.event_seat),
+                                  ),
+                                  label: Text(
+                                    isSelected
+                                        ? 'Kursi ${_currentSeat.displayCode} Sudah Dipilih'
+                                        : (isBlocked
+                                              ? 'Kursi Tidak Tersedia'
+                                              : 'Pilih Kursi ${_currentSeat.displayCode}'),
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.w700,
+                                      fontSize: 14,
+                                    ),
+                                  ),
                                 ),
                               ),
                             ],
                           ),
                         ),
-                      ),
-                      const SizedBox(width: 8),
-                      Tooltip(
-                        message: _isDaylight
-                            ? 'Mode Malam (Floodlight)'
-                            : 'Mode Siang (Daylight)',
-                        child: InkWell(
-                          onTap: () =>
-                              setState(() => _isDaylight = !_isDaylight),
-                          borderRadius: BorderRadius.circular(12),
-                          child: Container(
-                            padding: const EdgeInsets.all(10),
-                            decoration: BoxDecoration(
-                              color: _isDaylight
-                                  ? AppTheme.vipGold.withValues(alpha: 0.24)
-                                  : Colors.black.withValues(alpha: 0.68),
-                              borderRadius: BorderRadius.circular(12),
-                              border: Border.all(
-                                color: _isDaylight
-                                    ? AppTheme.vipGold
-                                    : Colors.white.withValues(alpha: 0.14),
-                              ),
-                            ),
-                            child: Icon(
-                              _isDaylight
-                                  ? Icons.wb_sunny
-                                  : Icons.nightlight_round,
-                              size: 16,
-                              color: _isDaylight
-                                  ? AppTheme.vipGold
-                                  : Colors.white70,
-                            ),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 6),
-                      Tooltip(
-                        message: _gyroMode
-                            ? 'Gyro / Parallax Aktif'
-                            : 'Aktifkan Mode Gyro / Parallax',
-                        child: InkWell(
-                          onTap: () {
-                            setState(() {
-                              _gyroMode = !_gyroMode;
-                              if (_gyroMode) {
-                                if (!_ticker.isAnimating) {
-                                  _ticker.repeat();
-                                }
-                              } else {
-                                _targetGyroYaw = 0;
-                                _targetGyroPitch = 0;
-                              }
-                            });
-                          },
-                          borderRadius: BorderRadius.circular(12),
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 10,
-                              vertical: 10,
-                            ),
-                            decoration: BoxDecoration(
-                              color: _gyroMode
-                                  ? AppTheme.accent.withValues(alpha: 0.24)
-                                  : Colors.black.withValues(alpha: 0.68),
-                              borderRadius: BorderRadius.circular(12),
-                              border: Border.all(
-                                color: _gyroMode
-                                    ? AppTheme.accent
-                                    : Colors.white.withValues(alpha: 0.14),
-                              ),
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(
-                                  Icons.screen_rotation_alt,
-                                  size: 16,
-                                  color: _gyroMode
-                                      ? AppTheme.accent
-                                      : Colors.white70,
-                                ),
-                                const SizedBox(width: 5),
-                                Text(
-                                  'Gyro',
-                                  style: TextStyle(
-                                    fontSize: 11.5,
-                                    fontWeight: FontWeight.w700,
-                                    color: _gyroMode
-                                        ? AppTheme.accent
-                                        : Colors.white70,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  ValueListenableBuilder<PovCameraPose>(
-                    valueListenable: _poseNotifier,
-                    builder: (context, pose, _) {
-                      final deg = _compassDegreesForYaw(pose.yaw);
-                      final cardinal = _compassCardinalForDegrees(deg);
-                      final pitchDelta = _pitchCenterAngleDeltaForYaw(pose.yaw);
-                      final lookingAway = pitchDelta.abs() > 0.78;
-                      return Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Flexible(
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 12,
-                                vertical: 5,
-                              ),
-                              decoration: BoxDecoration(
-                                color: Colors.black.withValues(alpha: 0.58),
-                                borderRadius: BorderRadius.circular(999),
-                                border: Border.all(
-                                  color: Colors.white.withValues(alpha: 0.12),
-                                ),
-                              ),
-                              child: FittedBox(
-                                fit: BoxFit.scaleDown,
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    const Icon(
-                                      Icons.explore_outlined,
-                                      size: 14,
-                                      color: AppTheme.accent,
-                                    ),
-                                    const SizedBox(width: 6),
-                                    Text(
-                                      '$cardinal • $deg°',
-                                      style: const TextStyle(
-                                        fontSize: 11,
-                                        fontWeight: FontWeight.w700,
-                                        color: Colors.white,
-                                      ),
-                                    ),
-                                    if (lookingAway) ...[
-                                      const SizedBox(width: 8),
-                                      GestureDetector(
-                                        onTap: () => _aimAtTarget(0, 0, 0),
-                                        child: Container(
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 8,
-                                            vertical: 2,
-                                          ),
-                                          decoration: BoxDecoration(
-                                            color: AppTheme.primary.withValues(
-                                              alpha: 0.25,
-                                            ),
-                                            borderRadius: BorderRadius.circular(
-                                              999,
-                                            ),
-                                          ),
-                                          child: Row(
-                                            mainAxisSize: MainAxisSize.min,
-                                            children: [
-                                              Icon(
-                                                pitchDelta > 0
-                                                    ? Icons.turn_left
-                                                    : Icons.turn_right,
-                                                size: 12,
-                                                color: AppTheme.primary,
-                                              ),
-                                              const SizedBox(width: 3),
-                                              const Text(
-                                                'Ke Lapangan',
-                                                style: TextStyle(
-                                                  fontSize: 10,
-                                                  fontWeight: FontWeight.w700,
-                                                  color: AppTheme.primary,
-                                                ),
-                                              ),
-                                            ],
-                                          ),
-                                        ),
-                                      ),
-                                    ],
-                                  ],
-                                ),
-                              ),
-                            ),
-                          ),
-                        ],
-                      );
-                    },
-                  ),
-                ],
-              ),
-            ),
-          ),
-
-          // 3. Zoom Slider (Right edge)
-          Positioned(
-            right: 14,
-            top: MediaQuery.of(context).size.height * 0.25,
-            child: Container(
-              padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 6),
-              decoration: BoxDecoration(
-                color: Colors.black.withValues(alpha: 0.62),
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: Colors.white.withValues(alpha: 0.12)),
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Icon(Icons.zoom_in, size: 16, color: Colors.white70),
-                  RotatedBox(
-                    quarterTurns: 3,
-                    child: SizedBox(
-                      width: 130,
-                      child: ValueListenableBuilder<PovCameraPose>(
-                        valueListenable: _poseNotifier,
-                        builder: (context, pose, _) => Slider(
-                          value: (112 - pose.fovDegrees).clamp(28.0, 84.0),
-                          min: 28,
-                          max: 84,
-                          activeColor: AppTheme.accent,
-                          onChanged: (v) {
-                            _fovDegrees = 112 - v;
-                            _syncPoseNotifier();
-                          },
-                        ),
-                      ),
-                    ),
-                  ),
-                  const Icon(Icons.zoom_out, size: 16, color: Colors.white70),
-                ],
-              ),
-            ),
-          ),
-
-          // 4. Bottom Controls: Camera presets + Step Adjacent Seats + Select CTA
-          Positioned(
-            left: 16,
-            right: 16,
-            bottom: 20,
-            child: SafeArea(
-              top: false,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: Row(
-                      children: [
-                        _LookChip(
-                          label: 'Tengah Lapangan',
-                          icon: Icons.center_focus_strong,
-                          onTap: () => _aimAtTarget(0, 0, 0),
-                        ),
-                        const SizedBox(width: 8),
-                        _LookChip(
-                          label: 'Gawang Utara',
-                          icon: Icons.sports_soccer,
-                          onTap: () => _aimAtTarget(0, 1.5, -52.5),
-                        ),
-                        const SizedBox(width: 8),
-                        _LookChip(
-                          label: 'Gawang Selatan',
-                          icon: Icons.sports_soccer,
-                          onTap: () => _aimAtTarget(0, 1.5, 52.5),
-                        ),
-                        const SizedBox(width: 8),
-                        _LookChip(
-                          label: 'Atap & Lampu',
-                          icon: Icons.wb_sunny_outlined,
-                          onTap: () => _aimAtTarget(0, 26, 0),
-                        ),
-                        const SizedBox(width: 8),
-                        _LookChip(
-                          label: 'Belakang 180°',
-                          icon: Icons.threesixty,
-                          onTap: () {
-                            _yaw += math.pi;
-                            _velYaw = 0;
-                            _syncPoseNotifier();
-                          },
-                        ),
                       ],
                     ),
                   ),
-                  const SizedBox(height: 10),
-
-                  Container(
-                    padding: const EdgeInsets.all(14),
-                    decoration: BoxDecoration(
-                      color: AppTheme.surface.withValues(alpha: 0.94),
-                      borderRadius: BorderRadius.circular(18),
-                      border: Border.all(
-                        color: Colors.white.withValues(alpha: 0.12),
-                      ),
-                    ),
-                    child: Column(
-                      children: [
-                        Row(
-                          children: [
-                            Expanded(
-                              child: _StepButton(
-                                icon: Icons.arrow_downward,
-                                label: 'Lebih Depan',
-                                onTap:
-                                    widget.onStepSeat(_currentSeat, dRow: -1) !=
-                                        null
-                                    ? () => _stepSeat(dRow: -1)
-                                    : null,
-                              ),
-                            ),
-                            Expanded(
-                              child: _StepButton(
-                                icon: Icons.arrow_upward,
-                                label: 'Lebih Tinggi',
-                                onTap:
-                                    widget.onStepSeat(_currentSeat, dRow: 1) !=
-                                        null
-                                    ? () => _stepSeat(dRow: 1)
-                                    : null,
-                              ),
-                            ),
-                            Expanded(
-                              child: _StepButton(
-                                icon: Icons.arrow_back,
-                                label: 'Geser Kiri',
-                                onTap:
-                                    widget.onStepSeat(_currentSeat, dCol: -1) !=
-                                        null
-                                    ? () => _stepSeat(dCol: -1)
-                                    : null,
-                              ),
-                            ),
-                            Expanded(
-                              child: _StepButton(
-                                icon: Icons.arrow_forward,
-                                label: 'Geser Kanan',
-                                onTap:
-                                    widget.onStepSeat(_currentSeat, dCol: 1) !=
-                                        null
-                                    ? () => _stepSeat(dCol: 1)
-                                    : null,
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 12),
-                        SizedBox(
-                          width: double.infinity,
-                          height: 46,
-                          child: FilledButton.icon(
-                            style: FilledButton.styleFrom(
-                              backgroundColor: isSelected
-                                  ? AppTheme.surfaceElevated
-                                  : (isBlocked
-                                        ? AppTheme.occupied
-                                        : AppTheme.primary),
-                              foregroundColor: isSelected
-                                  ? Colors.white
-                                  : Colors.black,
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                            ),
-                            onPressed: isBlocked
-                                ? null
-                                : () {
-                                    final err = widget.onSelectSeat(
-                                      _currentSeat,
-                                    );
-                                    if (err != null) {
-                                      ScaffoldMessenger.of(
-                                        context,
-                                      ).showSnackBar(
-                                        SnackBar(content: Text(err)),
-                                      );
-                                      return;
-                                    }
-                                    setState(() {
-                                      _currentSeat = _currentSeat.copyWith(
-                                        status: SeatStatus.selected,
-                                      );
-                                    });
-                                    Navigator.of(context).pop();
-                                  },
-                            icon: Icon(
-                              isSelected
-                                  ? Icons.check_circle
-                                  : (isBlocked ? Icons.lock : Icons.event_seat),
-                            ),
-                            label: Text(
-                              isSelected
-                                  ? 'Kursi ${_currentSeat.displayCode} Sudah Dipilih'
-                                  : (isBlocked
-                                        ? 'Kursi Tidak Tersedia'
-                                        : 'Pilih Kursi ${_currentSeat.displayCode}'),
-                              style: const TextStyle(
-                                fontWeight: FontWeight.w700,
-                                fontSize: 14,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
+                ),
+              ],
             ),
-          ),
-        ],
+          );
+        },
       ),
     );
   }
@@ -919,13 +973,18 @@ class _LookChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = AppTheme.of(context);
     return ActionChip(
-      backgroundColor: Colors.black.withValues(alpha: 0.72),
-      side: BorderSide(color: Colors.white.withValues(alpha: 0.16)),
-      avatar: Icon(icon, size: 15, color: AppTheme.accent),
+      backgroundColor: p.surfaceOverlay,
+      side: BorderSide(color: p.border),
+      avatar: Icon(icon, size: 15, color: p.accent),
       label: Text(
         label,
-        style: const TextStyle(fontSize: 11.5, color: Colors.white),
+        style: TextStyle(
+          fontSize: 11.5,
+          fontWeight: FontWeight.w600,
+          color: p.textPrimary,
+        ),
       ),
       onPressed: onTap,
     );
@@ -945,7 +1004,9 @@ class _StepButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = AppTheme.of(context);
     final enabled = onTap != null;
+    final disabledColor = p.textMuted.withValues(alpha: 0.45);
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(8),
@@ -954,11 +1015,7 @@ class _StepButton extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(
-              icon,
-              size: 16,
-              color: enabled ? AppTheme.accent : Colors.white24,
-            ),
+            Icon(icon, size: 16, color: enabled ? p.accent : disabledColor),
             const SizedBox(height: 2),
             FittedBox(
               fit: BoxFit.scaleDown,
@@ -967,7 +1024,7 @@ class _StepButton extends StatelessWidget {
                 maxLines: 1,
                 style: TextStyle(
                   fontSize: 10,
-                  color: enabled ? AppTheme.textPrimary : Colors.white24,
+                  color: enabled ? p.textPrimary : disabledColor,
                 ),
               ),
             ),

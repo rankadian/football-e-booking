@@ -69,12 +69,14 @@ class PrintablePassSheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = AppTheme.of(context);
     final firstStand = standLookup(order.seats.first.standId);
     final match = order.match;
     final qrValue = order.qrPayload.isNotEmpty
         ? order.qrPayload
         : order.bookingCode;
     final venueColor = match.venueAccentColor;
+    final readableVenueColor = p.readableCategory(venueColor);
 
     return Container(
       margin: const EdgeInsets.fromLTRB(12, 20, 12, 14),
@@ -82,9 +84,9 @@ class PrintablePassSheet extends StatelessWidget {
         maxHeight: MediaQuery.sizeOf(context).height * 0.90,
       ),
       decoration: BoxDecoration(
-        color: AppTheme.surface,
+        color: p.surface,
         borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.14)),
+        border: Border.all(color: p.border),
       ),
       child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(14, 10, 14, 16),
@@ -97,7 +99,7 @@ class PrintablePassSheet extends StatelessWidget {
                 width: 40,
                 height: 4,
                 decoration: BoxDecoration(
-                  color: Colors.white24,
+                  color: p.dragHandle,
                   borderRadius: BorderRadius.circular(2),
                 ),
               ),
@@ -105,9 +107,9 @@ class PrintablePassSheet extends StatelessWidget {
             const SizedBox(height: 10),
             Row(
               children: [
-                Icon(Icons.print_rounded, color: venueColor, size: 19),
+                Icon(Icons.print_rounded, color: readableVenueColor, size: 19),
                 const SizedBox(width: 8),
-                const Expanded(
+                Expanded(
                   child: Text(
                     'Boarding Pass Siap Cetak',
                     maxLines: 1,
@@ -115,7 +117,7 @@ class PrintablePassSheet extends StatelessWidget {
                     style: TextStyle(
                       fontSize: 15.5,
                       fontWeight: FontWeight.w800,
-                      color: Colors.white,
+                      color: p.textPrimary,
                     ),
                   ),
                 ),
@@ -125,9 +127,9 @@ class PrintablePassSheet extends StatelessWidget {
                     tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                   ),
                   onPressed: onClose,
-                  icon: const Icon(
+                  icon: Icon(
                     Icons.close_rounded,
-                    color: AppTheme.textSecondary,
+                    color: p.textSecondary,
                     size: 20,
                   ),
                 ),
@@ -468,10 +470,8 @@ class PrintablePassSheet extends StatelessWidget {
                   child: OutlinedButton.icon(
                     key: const ValueKey('copy_printable_pass_button'),
                     style: OutlinedButton.styleFrom(
-                      foregroundColor: AppTheme.accent,
-                      side: BorderSide(
-                        color: AppTheme.accent.withValues(alpha: 0.5),
-                      ),
+                      foregroundColor: p.accent,
+                      side: BorderSide(color: p.accent.withValues(alpha: 0.5)),
                       padding: const EdgeInsets.symmetric(
                         horizontal: 8,
                         vertical: 11,
@@ -504,8 +504,8 @@ class PrintablePassSheet extends StatelessWidget {
                   child: FilledButton(
                     key: const ValueKey('close_printable_pass_button'),
                     style: FilledButton.styleFrom(
-                      backgroundColor: AppTheme.primary,
-                      foregroundColor: Colors.black,
+                      backgroundColor: p.primaryFill,
+                      foregroundColor: p.onPrimaryFill,
                       padding: const EdgeInsets.symmetric(
                         horizontal: 8,
                         vertical: 12,

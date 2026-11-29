@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:stadium_seat_3d/core/theme/app_theme.dart';
 import 'package:stadium_seat_3d/features/seat_booking/domain/entities/stadium_models.dart';
 import 'package:stadium_seat_3d/features/seat_booking/presentation/state/booking_controller.dart';
 import 'package:stadium_seat_3d/features/seat_booking/presentation/widgets/qr_matrix_widget.dart';
@@ -391,6 +392,12 @@ void main() {
 
       expect(find.text('Tiket Saya'), findsOneWidget);
       expect(find.text('1 E-Ticket'), findsOneWidget);
+      expect(
+        AppTheme.of(
+          tester.element(find.text('1 E-Ticket')),
+        ).surface.computeLuminance(),
+        greaterThan(0.7),
+      );
 
       await tester.tap(find.byKey(const ValueKey('open_gate_scanner_button')));
       await tester.pumpAndSettle();
@@ -427,7 +434,7 @@ void main() {
       await tester.tap(closeWayfinderBtn);
       await tester.pumpAndSettle();
 
-      // Open Fullscreen 360° Seat POV Viewer
+      // Open Fullscreen 360° Seat POV Viewer & verify Light <-> Dark sync
       final povBtn = find.text('POV 3D');
       await tester.ensureVisible(povBtn);
       await tester.pumpAndSettle();
@@ -437,6 +444,25 @@ void main() {
       expect(find.text('Tengah Lapangan'), findsOneWidget);
       expect(find.textContaining('POV Kursi'), findsOneWidget);
       expect(find.byIcon(Icons.arrow_back), findsAtLeastNWidgets(1));
+      expect(
+        AppTheme.of(tester.element(find.text('Tengah Lapangan'))).isDark,
+        isFalse,
+      );
+
+      final povToggle = find.byKey(const ValueKey('pov_daylight_toggle'));
+      await tester.tap(povToggle);
+      await tester.pumpAndSettle();
+      expect(
+        AppTheme.of(tester.element(find.text('Tengah Lapangan'))).isDark,
+        isTrue,
+      );
+
+      await tester.tap(povToggle);
+      await tester.pumpAndSettle();
+      expect(
+        AppTheme.of(tester.element(find.text('Tengah Lapangan'))).isDark,
+        isFalse,
+      );
     },
   );
 
@@ -935,6 +961,35 @@ void main() {
       expect(find.text('Persib vs Bali United'), findsOneWidget);
       expect(find.text('VIP GBLA'), findsAtLeastNWidgets(1));
 
+      // Verify Stage 1 Pagi <-> Malam theme toggle updates full scaffold palette
+      expect(
+        AppTheme.of(
+          tester.element(find.text('Persib vs Bali United')),
+        ).background.computeLuminance(),
+        greaterThan(0.7),
+      );
+      final bookingDayToggle = find.byKey(
+        const ValueKey('booking_daylight_toggle'),
+      );
+      await tester.tap(bookingDayToggle);
+      await tester.pumpAndSettle();
+      expect(
+        AppTheme.of(
+          tester.element(find.text('Persib vs Bali United')),
+        ).background.computeLuminance(),
+        lessThan(0.15),
+      );
+
+      // Return to Pagi before triggering Crowd Simulator in Stage 1
+      await tester.tap(bookingDayToggle);
+      await tester.pumpAndSettle();
+      expect(
+        AppTheme.of(
+          tester.element(find.text('Persib vs Bali United')),
+        ).background.computeLuminance(),
+        greaterThan(0.7),
+      );
+
       // Trigger +4 crowd burst in Stage 1
       final burstBtn = find.byKey(const ValueKey('crowd_simulator_burst'));
       await tester.ensureVisible(burstBtn);
@@ -947,12 +1002,35 @@ void main() {
       await tester.pump(const Duration(seconds: 3));
       await tester.pumpAndSettle();
 
-      // Drill down into Stage 2 (GBLA seats) & toggle Demo Crowd live
+      // Drill down into Stage 2 (GBLA seats) & verify Kursi 3D adapts Pagi <-> Malam
       final enterSeatsBtn = find.text('Pilih Nomor Kursi di VIP GBLA');
       await tester.ensureVisible(enterSeatsBtn);
       await tester.pumpAndSettle();
       await tester.tap(enterSeatsBtn);
       await tester.pumpAndSettle();
+
+      expect(
+        AppTheme.of(
+          tester.element(find.text('3D Tier')),
+        ).surface.computeLuminance(),
+        greaterThan(0.7),
+      );
+      await tester.tap(bookingDayToggle);
+      await tester.pumpAndSettle();
+      expect(
+        AppTheme.of(
+          tester.element(find.text('3D Tier')),
+        ).surface.computeLuminance(),
+        lessThan(0.15),
+      );
+      await tester.tap(bookingDayToggle);
+      await tester.pumpAndSettle();
+      expect(
+        AppTheme.of(
+          tester.element(find.text('3D Tier')),
+        ).surface.computeLuminance(),
+        greaterThan(0.7),
+      );
 
       final simToggleBtn = find.byKey(const ValueKey('crowd_simulator_toggle'));
       await tester.ensureVisible(simToggleBtn);
@@ -1031,6 +1109,26 @@ void main() {
         find.byKey(const ValueKey('close_printable_pass_button')),
       );
       await tester.pumpAndSettle();
+
+      // Switch to Malam mode and verify "Tiket Saya" modal follows Dark Mode
+      await tester.ensureVisible(bookingDayToggle);
+      await tester.tap(bookingDayToggle);
+      await tester.pumpAndSettle();
+
+      final ticketsDarkBtn = find.byKey(
+        const ValueKey('booking_my_tickets_button'),
+      );
+      await tester.ensureVisible(ticketsDarkBtn);
+      await tester.tap(ticketsDarkBtn);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Tiket Saya'), findsOneWidget);
+      expect(
+        AppTheme.of(
+          tester.element(find.text('Tiket Saya')),
+        ).surface.computeLuminance(),
+        lessThan(0.15),
+      );
     },
   );
 

@@ -100,11 +100,12 @@ class _SeatMatrixGridState extends State<SeatMatrixGrid> {
 
   @override
   Widget build(BuildContext context) {
+    final p = AppTheme.of(context);
     return Container(
       decoration: BoxDecoration(
-        color: AppTheme.surface,
+        color: p.surface,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
+        border: Border.all(color: p.border),
       ),
       padding: const EdgeInsets.all(11),
       child: Column(
@@ -161,10 +162,10 @@ class _SeatMatrixGridState extends State<SeatMatrixGrid> {
                     vertical: 5.5,
                   ),
                   decoration: BoxDecoration(
-                    color: AppTheme.surfaceElevated,
+                    color: p.surfaceElevated,
                     borderRadius: BorderRadius.circular(9),
                     border: Border.all(
-                      color: AppTheme.accent.withValues(alpha: 0.45),
+                      color: p.accent.withValues(alpha: p.isDark ? 0.45 : 0.35),
                     ),
                   ),
                   child: Row(
@@ -173,15 +174,15 @@ class _SeatMatrixGridState extends State<SeatMatrixGrid> {
                       Icon(
                         _is3DMode ? Icons.view_in_ar : Icons.grid_view_rounded,
                         size: 13.5,
-                        color: AppTheme.accent,
+                        color: p.accent,
                       ),
                       const SizedBox(width: 5),
                       Text(
                         _is3DMode ? '3D Tier' : '2D Grid',
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 10.5,
                           fontWeight: FontWeight.w700,
-                          color: AppTheme.textPrimary,
+                          color: p.textPrimary,
                         ),
                       ),
                     ],
@@ -193,38 +194,38 @@ class _SeatMatrixGridState extends State<SeatMatrixGrid> {
           const SizedBox(height: 9),
 
           if (_is3DMode)
-            _build3DPerspectiveStand()
+            _build3DPerspectiveStand(p)
           else
-            _build2DMatrixFallback(),
+            _build2DMatrixFallback(p),
 
           const SizedBox(height: 9),
 
           // Compact Legend
-          const Wrap(
+          Wrap(
             spacing: 11,
             runSpacing: 6,
             alignment: WrapAlignment.center,
             children: [
-              _LegendItem(
+              const _LegendItem(
                 color: AppTheme.seatBlue,
                 border: AppTheme.seatBlueRim,
                 label: 'Tersedia',
               ),
               _LegendItem(
-                color: AppTheme.primary,
-                border: Color(0xFF6EE7B7),
+                color: p.primary,
+                border: p.isDark ? const Color(0xFF6EE7B7) : p.primary,
                 label: 'Dipilih',
               ),
               _LegendItem(
-                color: AppTheme.vipGold,
-                border: Color(0xFFFDE68A),
+                color: p.vipGold,
+                border: p.isDark ? const Color(0xFFFDE68A) : p.vipGold,
                 label: 'Fokus',
               ),
-              _LegendItem(color: Color(0xFF92400E), label: 'Dikunci'),
-              _LegendItem(color: AppTheme.occupied, label: 'Terjual'),
+              const _LegendItem(color: Color(0xFFB45309), label: 'Dikunci'),
+              _LegendItem(color: p.occupied, label: 'Terjual'),
               _LegendItem(
-                color: Color(0xFF0891B2),
-                border: Color(0xFF67E8F9),
+                color: const Color(0xFF0891B2),
+                border: p.accessibleBorder,
                 label: 'Difabel',
               ),
             ],
@@ -234,7 +235,7 @@ class _SeatMatrixGridState extends State<SeatMatrixGrid> {
     );
   }
 
-  Widget _build3DPerspectiveStand() {
+  Widget _build3DPerspectiveStand(AppPalette p) {
     final visibleRows = _visibleRowIndices;
     final bool isMovedOrZoomed =
         _panX.abs() > 8 ||
@@ -244,13 +245,15 @@ class _SeatMatrixGridState extends State<SeatMatrixGrid> {
     return Container(
       height: 356,
       decoration: BoxDecoration(
-        gradient: const LinearGradient(
+        gradient: LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          colors: [Color(0xFF091224), Color(0xFF0E1B33), Color(0xFF081421)],
+          colors: p.isDark
+              ? const [Color(0xFF091224), Color(0xFF0E1B33), Color(0xFF081421)]
+              : const [Color(0xFFCBD5E1), Color(0xFFE2E8F0), Color(0xFFF1F5F9)],
         ),
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.10)),
+        border: Border.all(color: p.border),
       ),
       child: ClipRRect(
         borderRadius: BorderRadius.circular(14),
@@ -422,6 +425,7 @@ class _SeatMatrixGridState extends State<SeatMatrixGrid> {
                                   panX: _panX,
                                   panY: _panY,
                                   zoom: _zoom,
+                                  isDark: p.isDark,
                                   hitRectsOut: _seatHitRects,
                                 ),
                               ),
@@ -432,7 +436,9 @@ class _SeatMatrixGridState extends State<SeatMatrixGrid> {
                       // Slim Right-Edge Vertical Scrollbar
                       Container(
                         width: 12,
-                        color: const Color(0xFF091322),
+                        color: p.isDark
+                            ? const Color(0xFF091322)
+                            : const Color(0xFFE2E8F0),
                         padding: const EdgeInsets.symmetric(vertical: 8),
                         child: LayoutBuilder(
                           builder: (context, constraints) {
@@ -478,9 +484,11 @@ class _SeatMatrixGridState extends State<SeatMatrixGrid> {
                                       Positioned.fill(
                                         child: Container(
                                           decoration: BoxDecoration(
-                                            color: Colors.white.withValues(
-                                              alpha: 0.08,
-                                            ),
+                                            color:
+                                                (p.isDark
+                                                        ? Colors.white
+                                                        : p.textPrimary)
+                                                    .withValues(alpha: 0.12),
                                             borderRadius: BorderRadius.circular(
                                               999,
                                             ),
@@ -494,8 +502,8 @@ class _SeatMatrixGridState extends State<SeatMatrixGrid> {
                                         height: thumbH,
                                         child: Container(
                                           decoration: BoxDecoration(
-                                            color: AppTheme.accent.withValues(
-                                              alpha: 0.72,
+                                            color: p.accent.withValues(
+                                              alpha: p.isDark ? 0.72 : 0.80,
                                             ),
                                             borderRadius: BorderRadius.circular(
                                               999,
@@ -518,7 +526,9 @@ class _SeatMatrixGridState extends State<SeatMatrixGrid> {
                 // Slim Horizontal Pan Scrollbar Track
                 Container(
                   height: 12,
-                  color: const Color(0xFF091322),
+                  color: p.isDark
+                      ? const Color(0xFF091322)
+                      : const Color(0xFFE2E8F0),
                   padding: const EdgeInsets.symmetric(horizontal: 12),
                   child: LayoutBuilder(
                     builder: (context, constraints) {
@@ -552,9 +562,11 @@ class _SeatMatrixGridState extends State<SeatMatrixGrid> {
                                 Positioned.fill(
                                   child: Container(
                                     decoration: BoxDecoration(
-                                      color: Colors.white.withValues(
-                                        alpha: 0.08,
-                                      ),
+                                      color:
+                                          (p.isDark
+                                                  ? Colors.white
+                                                  : p.textPrimary)
+                                              .withValues(alpha: 0.12),
                                       borderRadius: BorderRadius.circular(999),
                                     ),
                                   ),
@@ -566,8 +578,8 @@ class _SeatMatrixGridState extends State<SeatMatrixGrid> {
                                   width: thumbW,
                                   child: Container(
                                     decoration: BoxDecoration(
-                                      color: AppTheme.accent.withValues(
-                                        alpha: 0.72,
+                                      color: p.accent.withValues(
+                                        alpha: p.isDark ? 0.72 : 0.80,
                                       ),
                                       borderRadius: BorderRadius.circular(999),
                                     ),
@@ -589,14 +601,19 @@ class _SeatMatrixGridState extends State<SeatMatrixGrid> {
                     vertical: 6,
                     horizontal: 10,
                   ),
-                  decoration: const BoxDecoration(
+                  decoration: BoxDecoration(
                     gradient: LinearGradient(
                       begin: Alignment.topCenter,
                       end: Alignment.bottomCenter,
-                      colors: [Color(0xFF0E4A2E), Color(0xFF146C3E)],
+                      colors: p.isDark
+                          ? const [Color(0xFF0E4A2E), Color(0xFF146C3E)]
+                          : const [Color(0xFF047857), Color(0xFF059669)],
                     ),
                     border: Border(
-                      top: BorderSide(color: Colors.white54, width: 1.0),
+                      top: BorderSide(
+                        color: p.isDark ? Colors.white54 : Colors.white70,
+                        width: 1.0,
+                      ),
                     ),
                   ),
                   child: const Text(
@@ -626,18 +643,16 @@ class _SeatMatrixGridState extends State<SeatMatrixGrid> {
                     vertical: 4,
                   ),
                   decoration: BoxDecoration(
-                    color: Colors.black.withValues(alpha: 0.45),
+                    color: p.surfaceOverlay,
                     borderRadius: BorderRadius.circular(999),
-                    border: Border.all(
-                      color: Colors.white.withValues(alpha: 0.10),
-                    ),
+                    border: Border.all(color: p.border),
                   ),
-                  child: const Text(
+                  child: Text(
                     'Geser • Cubit • Ketuk kursi',
                     style: TextStyle(
                       fontSize: 9.5,
                       fontWeight: FontWeight.w600,
-                      color: Colors.white70,
+                      color: p.textSecondary,
                     ),
                   ),
                 ),
@@ -650,11 +665,9 @@ class _SeatMatrixGridState extends State<SeatMatrixGrid> {
               right: 18,
               child: Container(
                 decoration: BoxDecoration(
-                  color: Colors.black.withValues(alpha: 0.65),
+                  color: p.surfaceOverlay,
                   borderRadius: BorderRadius.circular(999),
-                  border: Border.all(
-                    color: Colors.white.withValues(alpha: 0.14),
-                  ),
+                  border: Border.all(color: p.border),
                 ),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
@@ -662,6 +675,7 @@ class _SeatMatrixGridState extends State<SeatMatrixGrid> {
                     _ZoomBtn(
                       icon: Icons.remove,
                       tooltip: 'Perkecil kursi',
+                      color: p.textPrimary,
                       onTap: () => setState(
                         () => _zoom = (_zoom - 0.25).clamp(0.45, 2.8),
                       ),
@@ -670,16 +684,17 @@ class _SeatMatrixGridState extends State<SeatMatrixGrid> {
                       padding: const EdgeInsets.symmetric(horizontal: 2),
                       child: Text(
                         '${_zoom.toStringAsFixed(1)}×',
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 9.5,
                           fontWeight: FontWeight.w700,
-                          color: Colors.white,
+                          color: p.textPrimary,
                         ),
                       ),
                     ),
                     _ZoomBtn(
                       icon: Icons.add,
                       tooltip: 'Perbesar kursi',
+                      color: p.textPrimary,
                       onTap: () => setState(
                         () => _zoom = (_zoom + 0.25).clamp(0.45, 2.8),
                       ),
@@ -688,6 +703,7 @@ class _SeatMatrixGridState extends State<SeatMatrixGrid> {
                       _ZoomBtn(
                         icon: Icons.center_focus_strong,
                         tooltip: 'Reset tampilan kursi',
+                        color: p.textPrimary,
                         onTap: () => setState(() {
                           _panX = 0;
                           _panY = 0;
@@ -704,7 +720,7 @@ class _SeatMatrixGridState extends State<SeatMatrixGrid> {
     );
   }
 
-  Widget _build2DMatrixFallback() {
+  Widget _build2DMatrixFallback(AppPalette p) {
     final rows = <int, List<SeatEntity>>{};
     for (final seat in widget.seats) {
       if (_visibleRowIndices.contains(seat.rowIndex)) {
@@ -735,10 +751,10 @@ class _SeatMatrixGridState extends State<SeatMatrixGrid> {
                       width: 24,
                       child: Text(
                         rowLabel,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w800,
-                          color: AppTheme.textSecondary,
+                          color: p.textSecondary,
                         ),
                       ),
                     ),
@@ -769,19 +785,21 @@ class _SeatMatrixGridState extends State<SeatMatrixGrid> {
           decoration: BoxDecoration(
             gradient: LinearGradient(
               colors: [
-                AppTheme.primary.withValues(alpha: 0.06),
-                AppTheme.primary.withValues(alpha: 0.24),
-                AppTheme.primary.withValues(alpha: 0.06),
+                p.primary.withValues(alpha: 0.06),
+                p.primary.withValues(alpha: p.isDark ? 0.24 : 0.16),
+                p.primary.withValues(alpha: 0.06),
               ],
             ),
             borderRadius: BorderRadius.circular(8),
-            border: Border.all(color: AppTheme.primary.withValues(alpha: 0.35)),
+            border: Border.all(
+              color: p.primary.withValues(alpha: p.isDark ? 0.35 : 0.30),
+            ),
           ),
-          child: const Row(
+          child: Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Icon(Icons.sports_soccer, size: 13, color: AppTheme.primary),
-              SizedBox(width: 6),
+              Icon(Icons.sports_soccer, size: 13, color: p.primary),
+              const SizedBox(width: 6),
               Flexible(
                 child: Text(
                   'ARAH LAPANGAN (BARIS A PALING DEPAN)',
@@ -790,7 +808,7 @@ class _SeatMatrixGridState extends State<SeatMatrixGrid> {
                   style: TextStyle(
                     fontSize: 10,
                     fontWeight: FontWeight.w800,
-                    color: AppTheme.primary,
+                    color: p.primary,
                     letterSpacing: 0.7,
                   ),
                 ),
@@ -816,6 +834,7 @@ class _TierChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = AppTheme.of(context);
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(999),
@@ -824,21 +843,19 @@ class _TierChip extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
         decoration: BoxDecoration(
           color: isSelected
-              ? AppTheme.accent.withValues(alpha: 0.18)
-              : AppTheme.surfaceElevated,
+              ? p.accent.withValues(alpha: p.isDark ? 0.18 : 0.12)
+              : p.surfaceElevated,
           borderRadius: BorderRadius.circular(999),
-          border: Border.all(
-            color: isSelected
-                ? AppTheme.accent
-                : Colors.white.withValues(alpha: 0.1),
-          ),
+          border: Border.all(color: isSelected ? p.accent : p.border),
         ),
         child: Text(
           label,
           style: TextStyle(
             fontSize: 10.5,
             fontWeight: FontWeight.w700,
-            color: isSelected ? Colors.white : AppTheme.textSecondary,
+            color: isSelected
+                ? (p.isDark ? Colors.white : p.accent)
+                : p.textSecondary,
           ),
         ),
       ),
@@ -849,11 +866,13 @@ class _TierChip extends StatelessWidget {
 class _ZoomBtn extends StatelessWidget {
   final IconData icon;
   final String tooltip;
+  final Color color;
   final VoidCallback onTap;
 
   const _ZoomBtn({
     required this.icon,
     required this.tooltip,
+    this.color = Colors.white,
     required this.onTap,
   });
 
@@ -866,7 +885,7 @@ class _ZoomBtn extends StatelessWidget {
         borderRadius: BorderRadius.circular(8),
         child: Padding(
           padding: const EdgeInsets.all(6),
-          child: Icon(icon, size: 15, color: Colors.white),
+          child: Icon(icon, size: 15, color: color),
         ),
       ),
     );
@@ -882,6 +901,7 @@ class _TieredStand3DPainter extends CustomPainter {
   final double panX;
   final double panY;
   final double zoom;
+  final bool isDark;
   final Map<String, Rect> hitRectsOut;
 
   static const Vec3 _lightDir = Vec3(0.35, 0.88, -0.45);
@@ -895,6 +915,7 @@ class _TieredStand3DPainter extends CustomPainter {
     required this.panX,
     required this.panY,
     required this.zoom,
+    required this.isDark,
     required this.hitRectsOut,
   });
 
@@ -1021,8 +1042,8 @@ class _TieredStand3DPainter extends CustomPainter {
         maxY: frontWallY + 0.55,
         minZ: frontWallZ - 0.35,
         maxZ: frontWallZ,
-        topColor: const Color(0xFF334155),
-        sideColor: const Color(0xFF1E293B),
+        topColor: isDark ? const Color(0xFF334155) : const Color(0xFF94A3B8),
+        sideColor: isDark ? const Color(0xFF1E293B) : const Color(0xFF64748B),
         lightDir: _lightDir,
       );
     }
@@ -1047,9 +1068,11 @@ class _TieredStand3DPainter extends CustomPainter {
           maxY: floorY,
           minZ: zFront,
           maxZ: zBack,
-          topColor: const Color(0xFF131D31),
-          sideColor: const Color(0xFF0B1220),
-          topStroke: Colors.white.withValues(alpha: 0.08),
+          topColor: isDark ? const Color(0xFF131D31) : const Color(0xFFCBD5E1),
+          sideColor: isDark ? const Color(0xFF0B1220) : const Color(0xFF94A3B8),
+          topStroke: isDark
+              ? Colors.white.withValues(alpha: 0.08)
+              : const Color(0xFF64748B).withValues(alpha: 0.25),
           lightDir: _lightDir,
         );
       }
@@ -1069,8 +1092,8 @@ class _TieredStand3DPainter extends CustomPainter {
           maxY: floorY + 0.04,
           minZ: zFront,
           maxZ: zBack,
-          topColor: const Color(0xFF334155),
-          sideColor: const Color(0xFF1E293B),
+          topColor: isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0),
+          sideColor: isDark ? const Color(0xFF1E293B) : const Color(0xFFCBD5E1),
           lightDir: _lightDir,
         );
         appendSolidBox(
@@ -1098,7 +1121,7 @@ class _TieredStand3DPainter extends CustomPainter {
           minZ: zFront - 0.12,
           maxZ: zFront,
           topColor: stand.accentColor,
-          sideColor: const Color(0xFF283854),
+          sideColor: isDark ? const Color(0xFF283854) : const Color(0xFF64748B),
           lightDir: _lightDir,
         );
       }
@@ -1415,7 +1438,9 @@ class _TieredStand3DPainter extends CustomPainter {
       text: TextSpan(
         text: text,
         style: TextStyle(
-          color: isHighlighted ? Colors.black : Colors.white,
+          color: isHighlighted
+              ? Colors.black
+              : (isDark ? Colors.white : const Color(0xFF0F172A)),
           fontSize: 9.0,
           fontWeight: FontWeight.w800,
         ),
@@ -1437,14 +1462,18 @@ class _TieredStand3DPainter extends CustomPainter {
       Paint()
         ..color = isHighlighted
             ? AppTheme.vipGold
-            : Colors.black.withValues(alpha: 0.72),
+            : (isDark
+                  ? Colors.black.withValues(alpha: 0.72)
+                  : Colors.white.withValues(alpha: 0.90)),
     );
     canvas.drawRRect(
       rrect,
       Paint()
         ..color = isHighlighted
             ? const Color(0xFFFDE68A)
-            : Colors.white.withValues(alpha: 0.18)
+            : (isDark
+                  ? Colors.white.withValues(alpha: 0.18)
+                  : const Color(0xFFCBD5E1))
         ..style = PaintingStyle.stroke
         ..strokeWidth = 1.0,
     );
@@ -1463,6 +1492,7 @@ class _TieredStand3DPainter extends CustomPainter {
         oldDelegate.panX != panX ||
         oldDelegate.panY != panY ||
         oldDelegate.zoom != zoom ||
+        oldDelegate.isDark != isDark ||
         oldDelegate.seats != seats;
   }
 }
@@ -1484,6 +1514,7 @@ class _SeatTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = AppTheme.of(context);
     Color bgColor;
     Color borderColor;
     Color textColor;
@@ -1491,29 +1522,31 @@ class _SeatTile extends StatelessWidget {
     switch (seat.status) {
       case SeatStatus.available:
         if (seat.isAccessible) {
-          bgColor = const Color(0xFF083344);
-          borderColor = const Color(0xFF67E8F9);
-          textColor = const Color(0xFFA5F3FC);
+          bgColor = p.accessibleBg;
+          borderColor = p.accessibleBorder;
+          textColor = p.accessibleFg;
         } else {
-          bgColor = AppTheme.surfaceElevated;
-          borderColor = standColor.withValues(alpha: 0.55);
-          textColor = AppTheme.textPrimary;
+          bgColor = p.surfaceElevated;
+          borderColor = p.readableCategory(standColor).withValues(alpha: 0.55);
+          textColor = p.textPrimary;
         }
         break;
       case SeatStatus.selected:
-        bgColor = AppTheme.primary;
-        borderColor = Colors.white;
-        textColor = Colors.black;
+        bgColor = p.primaryFill;
+        borderColor = p.isDark ? Colors.white : const Color(0xFF064E3B);
+        textColor = p.onPrimaryFill;
         break;
       case SeatStatus.reserved:
-        bgColor = const Color(0xFF92400E).withValues(alpha: 0.55);
-        borderColor = AppTheme.vipGold.withValues(alpha: 0.5);
-        textColor = Colors.white70;
+        bgColor = p.isDark
+            ? const Color(0xFF92400E).withValues(alpha: 0.55)
+            : const Color(0xFFFEF3C7);
+        borderColor = p.vipGold.withValues(alpha: 0.65);
+        textColor = p.isDark ? Colors.white70 : const Color(0xFF92400E);
         break;
       case SeatStatus.sold:
-        bgColor = AppTheme.occupied.withValues(alpha: 0.45);
+        bgColor = p.occupied.withValues(alpha: p.isDark ? 0.45 : 0.75);
         borderColor = Colors.transparent;
-        textColor = Colors.white30;
+        textColor = p.isDark ? Colors.white30 : const Color(0xFF64748B);
         break;
     }
 
@@ -1536,13 +1569,13 @@ class _SeatTile extends StatelessWidget {
             bottomRight: Radius.circular(4),
           ),
           border: Border.all(
-            color: isFocused ? AppTheme.vipGold : borderColor,
+            color: isFocused ? p.vipGold : borderColor,
             width: isFocused ? 2.0 : 1.0,
           ),
           boxShadow: seat.status == SeatStatus.selected
               ? [
                   BoxShadow(
-                    color: AppTheme.primary.withValues(alpha: 0.4),
+                    color: p.primary.withValues(alpha: 0.35),
                     blurRadius: 8,
                   ),
                 ]
@@ -1569,8 +1602,8 @@ class _SeatTile extends StatelessWidget {
                         Icons.accessible_rounded,
                         size: 8.5,
                         color: seat.status == SeatStatus.selected
-                            ? Colors.black87
-                            : const Color(0xFF67E8F9),
+                            ? p.onPrimaryFill
+                            : p.accessibleBorder,
                       ),
                     ),
                 ],
@@ -1589,6 +1622,7 @@ class _LegendItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = AppTheme.of(context);
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -1602,10 +1636,7 @@ class _LegendItem extends StatelessWidget {
           ),
         ),
         const SizedBox(width: 4),
-        Text(
-          label,
-          style: const TextStyle(fontSize: 10.5, color: AppTheme.textSecondary),
-        ),
+        Text(label, style: TextStyle(fontSize: 10.5, color: p.textSecondary)),
       ],
     );
   }

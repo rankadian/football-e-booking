@@ -26,6 +26,8 @@ class PovComparisonSheet extends StatefulWidget {
   final SeatEntity initialSeatA;
   final StadiumStand initialStandB;
   final SeatEntity initialSeatB;
+  final bool initialDaylight;
+  final ValueChanged<bool>? onDaylightChanged;
   final String Function(int amount) formatIdr;
   final void Function(StadiumStand stand, SeatEntity seat) onChooseSeat;
   final VoidCallback onClose;
@@ -37,6 +39,8 @@ class PovComparisonSheet extends StatefulWidget {
     required this.initialSeatA,
     required this.initialStandB,
     required this.initialSeatB,
+    this.initialDaylight = true,
+    this.onDaylightChanged,
     required this.formatIdr,
     required this.onChooseSeat,
     required this.onClose,
@@ -55,7 +59,7 @@ class _PovComparisonSheetState extends State<PovComparisonSheet> {
   late StadiumStand _standB;
   late SeatEntity _seatB;
 
-  bool _isDaylight = true;
+  late bool _isDaylight;
   _CompareFocusTarget _focusTarget = _CompareFocusTarget.center;
   double _panDeltaYaw = 0.0;
   double _panDeltaPitch = 0.0;
@@ -67,6 +71,7 @@ class _PovComparisonSheetState extends State<PovComparisonSheet> {
     _seatA = widget.initialSeatA;
     _standB = widget.initialStandB;
     _seatB = widget.initialSeatB;
+    _isDaylight = widget.initialDaylight;
   }
 
   ({SeatPosition3D pos, double yaw, double pitch, double distMeters}) _poseFor(
@@ -170,6 +175,7 @@ class _PovComparisonSheetState extends State<PovComparisonSheet> {
 
   @override
   Widget build(BuildContext context) {
+    final p = AppTheme.of(context);
     final poseA = _poseFor(_standA, _seatA);
     final poseB = _poseFor(_standB, _seatB);
 
@@ -179,9 +185,9 @@ class _PovComparisonSheetState extends State<PovComparisonSheet> {
         maxHeight: MediaQuery.sizeOf(context).height * 0.90,
       ),
       decoration: BoxDecoration(
-        color: AppTheme.surface,
+        color: p.surface,
         borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.14)),
+        border: Border.all(color: p.border),
       ),
       child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(14, 10, 14, 16),
@@ -194,7 +200,7 @@ class _PovComparisonSheetState extends State<PovComparisonSheet> {
                 width: 40,
                 height: 4,
                 decoration: BoxDecoration(
-                  color: Colors.white24,
+                  color: p.dragHandle,
                   borderRadius: BorderRadius.circular(2),
                 ),
               ),
@@ -202,13 +208,9 @@ class _PovComparisonSheetState extends State<PovComparisonSheet> {
             const SizedBox(height: 10),
             Row(
               children: [
-                const Icon(
-                  Icons.compare_arrows_rounded,
-                  color: AppTheme.accent,
-                  size: 20,
-                ),
+                Icon(Icons.compare_arrows_rounded, color: p.accent, size: 20),
                 const SizedBox(width: 8),
-                const Expanded(
+                Expanded(
                   child: Text(
                     'Bandingkan POV 3D (A vs B)',
                     maxLines: 1,
@@ -216,26 +218,27 @@ class _PovComparisonSheetState extends State<PovComparisonSheet> {
                     style: TextStyle(
                       fontSize: 15.5,
                       fontWeight: FontWeight.w800,
-                      color: Colors.white,
+                      color: p.textPrimary,
                     ),
                   ),
                 ),
                 InkWell(
-                  onTap: () => setState(() => _isDaylight = !_isDaylight),
+                  onTap: () {
+                    setState(() => _isDaylight = !_isDaylight);
+                    widget.onDaylightChanged?.call(_isDaylight);
+                  },
                   borderRadius: BorderRadius.circular(10),
                   child: Container(
                     padding: const EdgeInsets.all(7),
                     decoration: BoxDecoration(
-                      color: AppTheme.background,
+                      color: p.surfaceElevated,
                       borderRadius: BorderRadius.circular(10),
-                      border: Border.all(
-                        color: Colors.white.withValues(alpha: 0.14),
-                      ),
+                      border: Border.all(color: p.border),
                     ),
                     child: Icon(
-                      _isDaylight ? Icons.wb_sunny : Icons.nightlight_round,
+                      _isDaylight ? Icons.nightlight_round : Icons.wb_sunny,
                       size: 15,
-                      color: _isDaylight ? AppTheme.vipGold : Colors.white,
+                      color: _isDaylight ? p.textPrimary : p.vipGold,
                     ),
                   ),
                 ),
@@ -246,9 +249,9 @@ class _PovComparisonSheetState extends State<PovComparisonSheet> {
                     tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                   ),
                   onPressed: widget.onClose,
-                  icon: const Icon(
+                  icon: Icon(
                     Icons.close_rounded,
-                    color: AppTheme.textSecondary,
+                    color: p.textSecondary,
                     size: 20,
                   ),
                 ),
@@ -278,13 +281,11 @@ class _PovComparisonSheetState extends State<PovComparisonSheet> {
                         ),
                         decoration: BoxDecoration(
                           color: active
-                              ? AppTheme.accent.withValues(alpha: 0.18)
-                              : AppTheme.background,
+                              ? p.accent.withValues(alpha: 0.14)
+                              : p.surfaceElevated,
                           borderRadius: BorderRadius.circular(999),
                           border: Border.all(
-                            color: active
-                                ? AppTheme.accent
-                                : Colors.white.withValues(alpha: 0.12),
+                            color: active ? p.accent : p.border,
                           ),
                         ),
                         child: Text(
@@ -292,9 +293,7 @@ class _PovComparisonSheetState extends State<PovComparisonSheet> {
                           style: TextStyle(
                             fontSize: 10.5,
                             fontWeight: FontWeight.w700,
-                            color: active
-                                ? AppTheme.accent
-                                : AppTheme.textSecondary,
+                            color: active ? p.accent : p.textSecondary,
                           ),
                         ),
                       ),
@@ -307,7 +306,7 @@ class _PovComparisonSheetState extends State<PovComparisonSheet> {
 
             _PovCandidateViewportCard(
               slotLabel: 'A',
-              badgeColor: AppTheme.primary,
+              badgeColor: p.primary,
               stands: widget.controller.stands,
               stand: _standA,
               seat: _seatA,
@@ -333,7 +332,7 @@ class _PovComparisonSheetState extends State<PovComparisonSheet> {
 
             _PovCandidateViewportCard(
               slotLabel: 'B',
-              badgeColor: AppTheme.accent,
+              badgeColor: p.accent,
               stands: widget.controller.stands,
               stand: _standB,
               seat: _seatB,
@@ -361,22 +360,22 @@ class _PovComparisonSheetState extends State<PovComparisonSheet> {
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
               decoration: BoxDecoration(
-                color: AppTheme.background,
+                color: p.surfaceElevated,
                 borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: Colors.white.withValues(alpha: 0.10)),
+                border: Border.all(color: p.border),
               ),
               child: Column(
                 children: [
                   Row(
                     children: [
-                      const Expanded(
+                      Expanded(
                         flex: 3,
                         child: Text(
                           'Metrik',
                           style: TextStyle(
                             fontSize: 10.5,
                             fontWeight: FontWeight.w700,
-                            color: AppTheme.textSecondary,
+                            color: p.textSecondary,
                           ),
                         ),
                       ),
@@ -385,10 +384,10 @@ class _PovComparisonSheetState extends State<PovComparisonSheet> {
                         child: Text(
                           'A (${_seatA.displayCode})',
                           textAlign: TextAlign.center,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 10.5,
                             fontWeight: FontWeight.w800,
-                            color: AppTheme.primary,
+                            color: p.primary,
                           ),
                         ),
                       ),
@@ -397,17 +396,17 @@ class _PovComparisonSheetState extends State<PovComparisonSheet> {
                         child: Text(
                           'B (${_seatB.displayCode})',
                           textAlign: TextAlign.center,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 10.5,
                             fontWeight: FontWeight.w800,
-                            color: AppTheme.accent,
+                            color: p.accent,
                           ),
                         ),
                       ),
                     ],
                   ),
                   const SizedBox(height: 6),
-                  const Divider(height: 1, color: Colors.white12),
+                  Divider(height: 1, color: p.divider),
                   const SizedBox(height: 6),
                   _CompareMetricRow(
                     label: 'Jarak Tengah',
@@ -427,10 +426,10 @@ class _PovComparisonSheetState extends State<PovComparisonSheet> {
                   const SizedBox(height: 4),
                   Text(
                     _priceDiffSummary(),
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 11,
                       fontWeight: FontWeight.w700,
-                      color: AppTheme.vipGold,
+                      color: p.vipGold,
                     ),
                   ),
                 ],
@@ -445,10 +444,8 @@ class _PovComparisonSheetState extends State<PovComparisonSheet> {
                   child: OutlinedButton(
                     key: const ValueKey('compare_pick_a_button'),
                     style: OutlinedButton.styleFrom(
-                      foregroundColor: AppTheme.primary,
-                      side: BorderSide(
-                        color: AppTheme.primary.withValues(alpha: 0.7),
-                      ),
+                      foregroundColor: p.primary,
+                      side: BorderSide(color: p.primary.withValues(alpha: 0.7)),
                       padding: const EdgeInsets.symmetric(vertical: 12),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(12),
@@ -479,8 +476,8 @@ class _PovComparisonSheetState extends State<PovComparisonSheet> {
                   child: FilledButton(
                     key: const ValueKey('compare_pick_b_button'),
                     style: FilledButton.styleFrom(
-                      backgroundColor: AppTheme.accent,
-                      foregroundColor: Colors.black,
+                      backgroundColor: p.accentFill,
+                      foregroundColor: p.onAccentFill,
                       padding: const EdgeInsets.symmetric(vertical: 12),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(12),
@@ -554,9 +551,10 @@ class _PovCandidateViewportCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = AppTheme.of(context);
     return Container(
       decoration: BoxDecoration(
-        color: AppTheme.background,
+        color: p.surfaceElevated,
         borderRadius: BorderRadius.circular(16),
         border: Border.all(color: badgeColor.withValues(alpha: 0.45)),
       ),
@@ -577,10 +575,10 @@ class _PovCandidateViewportCard extends StatelessWidget {
                   ),
                   child: Text(
                     slotLabel,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 10.5,
                       fontWeight: FontWeight.w900,
-                      color: Colors.black,
+                      color: p.onColor(badgeColor),
                     ),
                   ),
                 ),
@@ -588,15 +586,15 @@ class _PovCandidateViewportCard extends StatelessWidget {
                 Expanded(
                   child: PopupMenuButton<StadiumStand>(
                     onSelected: onSelectStand,
-                    color: AppTheme.surfaceElevated,
+                    color: p.surfaceElevated,
                     itemBuilder: (_) => stands
                         .map(
                           (st) => PopupMenuItem<StadiumStand>(
                             value: st,
                             child: Text(
                               '${st.shortCode} (${st.category.name.toUpperCase()})',
-                              style: const TextStyle(
-                                color: Colors.white,
+                              style: TextStyle(
+                                color: p.textPrimary,
                                 fontSize: 12.5,
                                 fontWeight: FontWeight.w700,
                               ),
@@ -610,11 +608,9 @@ class _PovCandidateViewportCard extends StatelessWidget {
                         vertical: 4,
                       ),
                       decoration: BoxDecoration(
-                        color: AppTheme.surface,
+                        color: p.surface,
                         borderRadius: BorderRadius.circular(8),
-                        border: Border.all(
-                          color: Colors.white.withValues(alpha: 0.12),
-                        ),
+                        border: Border.all(color: p.border),
                       ),
                       child: Row(
                         children: [
@@ -623,17 +619,17 @@ class _PovCandidateViewportCard extends StatelessWidget {
                               stand.shortCode,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 11,
                                 fontWeight: FontWeight.w800,
-                                color: Colors.white,
+                                color: p.textPrimary,
                               ),
                             ),
                           ),
-                          const Icon(
+                          Icon(
                             Icons.arrow_drop_down_rounded,
                             size: 16,
-                            color: AppTheme.textSecondary,
+                            color: p.textSecondary,
                           ),
                         ],
                       ),
@@ -644,12 +640,12 @@ class _PovCandidateViewportCard extends StatelessWidget {
                 InkWell(
                   onTap: () => onStepSeat(-1),
                   borderRadius: BorderRadius.circular(8),
-                  child: const Padding(
-                    padding: EdgeInsets.all(4),
+                  child: Padding(
+                    padding: const EdgeInsets.all(4),
                     child: Icon(
                       Icons.chevron_left_rounded,
                       size: 18,
-                      color: Colors.white,
+                      color: p.textPrimary,
                     ),
                   ),
                 ),
@@ -664,22 +660,22 @@ class _PovCandidateViewportCard extends StatelessWidget {
                 InkWell(
                   onTap: () => onStepSeat(1),
                   borderRadius: BorderRadius.circular(8),
-                  child: const Padding(
-                    padding: EdgeInsets.all(4),
+                  child: Padding(
+                    padding: const EdgeInsets.all(4),
                     child: Icon(
                       Icons.chevron_right_rounded,
                       size: 18,
-                      color: Colors.white,
+                      color: p.textPrimary,
                     ),
                   ),
                 ),
                 const SizedBox(width: 6),
                 Text(
                   formattedPrice,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 11,
                     fontWeight: FontWeight.w800,
-                    color: Colors.white,
+                    color: p.textPrimary,
                   ),
                 ),
               ],
@@ -753,6 +749,7 @@ class _CompareMetricRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = AppTheme.of(context);
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 2.5),
       child: Row(
@@ -761,10 +758,7 @@ class _CompareMetricRow extends StatelessWidget {
             flex: 3,
             child: Text(
               label,
-              style: const TextStyle(
-                fontSize: 10.5,
-                color: AppTheme.textSecondary,
-              ),
+              style: TextStyle(fontSize: 10.5, color: p.textSecondary),
             ),
           ),
           Expanded(
@@ -772,10 +766,10 @@ class _CompareMetricRow extends StatelessWidget {
             child: Text(
               valueA,
               textAlign: TextAlign.center,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 11,
                 fontWeight: FontWeight.w700,
-                color: Colors.white,
+                color: p.textPrimary,
               ),
             ),
           ),
@@ -784,10 +778,10 @@ class _CompareMetricRow extends StatelessWidget {
             child: Text(
               valueB,
               textAlign: TextAlign.center,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 11,
                 fontWeight: FontWeight.w700,
-                color: Colors.white,
+                color: p.textPrimary,
               ),
             ),
           ),

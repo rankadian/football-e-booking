@@ -1878,6 +1878,27 @@ class _Stadium3DOverviewState extends State<Stadium3DOverview>
         widget.introAnimation != null ||
         widget.controlledPitch != null ||
         widget.controlledYaw != null;
+    final bool isDayOverlay = daylightFactor > 0.5;
+    final Color hudFill = isDayOverlay
+        ? Colors.white.withValues(alpha: 0.88)
+        : Colors.black.withValues(alpha: 0.62);
+    final Color hudBorder = isDayOverlay
+        ? const Color(0xFFCBD5E1)
+        : Colors.white.withValues(alpha: 0.14);
+    final Color hudText = isDayOverlay ? const Color(0xFF0F172A) : Colors.white;
+    final Color hudAccent = isDayOverlay
+        ? const Color(0xFF0369A1)
+        : AppTheme.accent;
+    final Color hudDivider = isDayOverlay
+        ? const Color(0xFFCBD5E1)
+        : Colors.white.withValues(alpha: 0.12);
+    final Color standBadgeAccent = isDayOverlay
+        ? Color.lerp(
+            widget.selectedStand.accentColor,
+            const Color(0xFF0F172A),
+            0.25,
+          )!
+        : widget.selectedStand.accentColor;
 
     return Container(
       height: widget.height,
@@ -1888,13 +1909,13 @@ class _Stadium3DOverviewState extends State<Stadium3DOverview>
           colors: [bgTop, bgBottom],
         ),
         borderRadius: BorderRadius.circular(widget.borderRadius),
-        border: widget.borderRadius > 0
-            ? Border.all(color: Colors.white.withValues(alpha: 0.1))
-            : null,
+        border: widget.borderRadius > 0 ? Border.all(color: hudBorder) : null,
         boxShadow: widget.borderRadius > 0
             ? [
                 BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.45),
+                  color: Colors.black.withValues(
+                    alpha: isDayOverlay ? 0.14 : 0.45,
+                  ),
                   blurRadius: 24,
                   offset: const Offset(0, 10),
                 ),
@@ -1995,21 +2016,19 @@ class _Stadium3DOverviewState extends State<Stadium3DOverview>
                           vertical: 6,
                         ),
                         decoration: BoxDecoration(
-                          color: Colors.black.withValues(alpha: 0.58),
+                          color: hudFill,
                           borderRadius: BorderRadius.circular(999),
-                          border: Border.all(
-                            color: Colors.white.withValues(alpha: 0.14),
-                          ),
+                          border: Border.all(color: hudBorder),
                         ),
-                        child: const Row(
+                        child: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             Icon(
                               Icons.threed_rotation,
                               size: 14,
-                              color: AppTheme.accent,
+                              color: hudAccent,
                             ),
-                            SizedBox(width: 6),
+                            const SizedBox(width: 6),
                             Flexible(
                               child: Text(
                                 'Putar 360° • Tap Tribun',
@@ -2017,7 +2036,7 @@ class _Stadium3DOverviewState extends State<Stadium3DOverview>
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
                                   fontSize: 11,
-                                  color: AppTheme.textPrimary,
+                                  color: hudText,
                                   fontWeight: FontWeight.w600,
                                 ),
                               ),
@@ -2044,20 +2063,18 @@ class _Stadium3DOverviewState extends State<Stadium3DOverview>
                               vertical: 6,
                             ),
                             decoration: BoxDecoration(
-                              color: Colors.black.withValues(alpha: 0.58),
+                              color: hudFill,
                               borderRadius: BorderRadius.circular(999),
-                              border: Border.all(
-                                color: Colors.white.withValues(alpha: 0.14),
-                              ),
+                              border: Border.all(color: hudBorder),
                             ),
                             child: Icon(
                               _isDaylightMap
-                                  ? Icons.wb_sunny
-                                  : Icons.nightlight_round,
+                                  ? Icons.nightlight_round
+                                  : Icons.wb_sunny,
                               size: 14,
                               color: _isDaylightMap
-                                  ? AppTheme.vipGold
-                                  : Colors.white,
+                                  ? const Color(0xFF1E293B)
+                                  : AppTheme.vipGold,
                             ),
                           ),
                         ),
@@ -2071,11 +2088,9 @@ class _Stadium3DOverviewState extends State<Stadium3DOverview>
                 right: 12,
                 child: Container(
                   decoration: BoxDecoration(
-                    color: Colors.black.withValues(alpha: 0.62),
+                    color: hudFill,
                     borderRadius: BorderRadius.circular(14),
-                    border: Border.all(
-                      color: Colors.white.withValues(alpha: 0.14),
-                    ),
+                    border: Border.all(color: hudBorder),
                   ),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
@@ -2083,30 +2098,25 @@ class _Stadium3DOverviewState extends State<Stadium3DOverview>
                       _MiniIconBtn(
                         icon: Icons.remove,
                         tooltip: 'Perkecil',
+                        color: hudText,
                         onTap: () => setState(
                           () => _zoom = (_zoom - 0.12).clamp(0.75, 1.45),
                         ),
                       ),
-                      Container(
-                        width: 1,
-                        height: 18,
-                        color: Colors.white.withValues(alpha: 0.12),
-                      ),
+                      Container(width: 1, height: 18, color: hudDivider),
                       _MiniIconBtn(
                         icon: Icons.add,
                         tooltip: 'Perbesar',
+                        color: hudText,
                         onTap: () => setState(
                           () => _zoom = (_zoom + 0.12).clamp(0.75, 1.45),
                         ),
                       ),
-                      Container(
-                        width: 1,
-                        height: 18,
-                        color: Colors.white.withValues(alpha: 0.12),
-                      ),
+                      Container(width: 1, height: 18, color: hudDivider),
                       _MiniIconBtn(
                         icon: Icons.my_location,
                         tooltip: 'Reset sudut stadion',
+                        color: hudText,
                         onTap: () {
                           setState(() => _zoom = 1.05);
                           _animateTowardStand(widget.selectedStand.side);
@@ -2126,12 +2136,10 @@ class _Stadium3DOverviewState extends State<Stadium3DOverview>
                     vertical: 5,
                   ),
                   decoration: BoxDecoration(
-                    color: Colors.black.withValues(alpha: 0.62),
+                    color: hudFill,
                     borderRadius: BorderRadius.circular(999),
                     border: Border.all(
-                      color: widget.selectedStand.accentColor.withValues(
-                        alpha: 0.75,
-                      ),
+                      color: standBadgeAccent.withValues(alpha: 0.75),
                     ),
                   ),
                   child: Row(
@@ -2141,17 +2149,17 @@ class _Stadium3DOverviewState extends State<Stadium3DOverview>
                         width: 7,
                         height: 7,
                         decoration: BoxDecoration(
-                          color: widget.selectedStand.accentColor,
+                          color: standBadgeAccent,
                           shape: BoxShape.circle,
                         ),
                       ),
                       const SizedBox(width: 6),
                       Text(
                         widget.selectedStand.sectorCode,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 10.5,
                           fontWeight: FontWeight.w800,
-                          color: Colors.white,
+                          color: hudText,
                         ),
                       ),
                     ],
@@ -2169,11 +2177,13 @@ class _Stadium3DOverviewState extends State<Stadium3DOverview>
 class _MiniIconBtn extends StatelessWidget {
   final IconData icon;
   final String tooltip;
+  final Color color;
   final VoidCallback onTap;
 
   const _MiniIconBtn({
     required this.icon,
     required this.tooltip,
+    this.color = Colors.white,
     required this.onTap,
   });
 
@@ -2186,7 +2196,7 @@ class _MiniIconBtn extends StatelessWidget {
         borderRadius: BorderRadius.circular(10),
         child: Padding(
           padding: const EdgeInsets.all(8),
-          child: Icon(icon, size: 15, color: Colors.white),
+          child: Icon(icon, size: 15, color: color),
         ),
       ),
     );
